@@ -89,7 +89,7 @@ Pour l'installer, télécharge `modele_maison.pt` dans le dossier `modeles/` du 
 
 Puis choisis « Modèle maison » dans les réglages. L'app cherche le fichier dans
 `%APPDATA%\Vocalis\` puis dans `modeles/` ; s'il est absent, elle se replie sur Whisper
-et le dit. Le journal `%APPDATA%\Vocalisocalis.log` indique quel moteur est chargé.
+et le dit. Le journal `%APPDATA%\Vocalis\vocalis.log` indique quel moteur est chargé.
 
 ### Résultats mesurés
 
