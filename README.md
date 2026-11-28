@@ -77,9 +77,19 @@ Les données sont Multilingual LibriSpeech français (livres audio lus, licence 
 téléchargées en flux : 100 h occupent environ 1,7 Go. Un entraînement interrompu se
 reprend avec `--reprendre`.
 
-Pour utiliser le modèle dans l'app, copie `meilleur.pt` vers
-`%APPDATA%\Vocalis\modele_maison.pt`, puis choisis « Modèle maison » dans les réglages.
-Tant que ce fichier n'existe pas, l'app se replie sur Whisper et le dit.
+### Utiliser le modèle entraîné dans l'app
+
+Le modèle entraîné est publié sur Hugging Face :
+[OthmaneW/vocalis-conformer-ctc-fr](https://huggingface.co/OthmaneW/vocalis-conformer-ctc-fr).
+Pour l'installer, télécharge `modele_maison.pt` dans le dossier `modeles/` du projet :
+
+```bash
+.venv\Scripts\python -c "from huggingface_hub import hf_hub_download; hf_hub_download('OthmaneW/vocalis-conformer-ctc-fr', 'modele_maison.pt', local_dir='modeles')"
+```
+
+Puis choisis « Modèle maison » dans les réglages. L'app cherche le fichier dans
+`%APPDATA%\Vocalis\` puis dans `modeles/` ; s'il est absent, elle se replie sur Whisper
+et le dit. Le journal `%APPDATA%\Vocalisocalis.log` indique quel moteur est chargé.
 
 ### Résultats mesurés
 

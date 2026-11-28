@@ -7,3 +7,4 @@ soundfile
 librosa
 jiwer
 pytest
+huggingface_hub
