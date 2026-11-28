@@ -60,7 +60,7 @@ def entrainer(donnees, sortie, taille: str = "moyen", epoques: int = 60,
               travailleurs: int = 4, taille_vocab: int = 500, limite_dev: int = 400,
               config: ConfigModele | None = None, augmenter: bool = True,
               debut_augmentation: int = 0, poids_intermediaire: float = 0.3,
-              amorce_enonces: int = 0, amorce_pas: int = 0,
+              amorce_enonces: int = 0, amorce_pas: int = 0, depart=None,
               journal=print) -> dict:
     donnees, sortie = Path(donnees), Path(sortie)
     sortie.mkdir(parents=True, exist_ok=True)
@@ -77,9 +77,21 @@ def entrainer(donnees, sortie, taille: str = "moyen", epoques: int = 60,
         tokenizer = TokenizerBPE.entrainer((e.texte for e in exemples), taille_vocab)
         tokenizer.enregistrer(chemin_vocab)
 
+    poids_depart = None
+    if depart is not None:
+        # Poursuite d'entraînement (adaptation) : on repart des poids d'un modèle existant,
+        # avec sa configuration et son vocabulaire.
+        sauvegarde = torch.load(str(depart), map_location="cpu", weights_only=True)
+        config = ConfigModele(**sauvegarde["config"])
+        tokenizer = TokenizerBPE(sauvegarde["fusions"])
+        tokenizer.enregistrer(chemin_vocab)
+        poids_depart = sauvegarde["poids"]
     if config is None:
         config = getattr(ConfigModele, taille)(taille_vocab=tokenizer.taille)
-    modele = Conformer(config).to(appareil)
+    modele = Conformer(config)
+    if poids_depart is not None:
+        modele.load_state_dict(poids_depart)
+    modele = modele.to(appareil)
     optimiseur = torch.optim.AdamW(modele.parameters(), lr=lr, betas=(0.9, 0.98),
                                    weight_decay=1e-2)
     augmentation = SpecAugment()
