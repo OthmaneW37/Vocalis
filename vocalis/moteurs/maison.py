@@ -25,7 +25,9 @@ class MoteurMaison:
     def __init__(self, checkpoint: Path | None = None):
         checkpoint = Path(checkpoint or chemin_checkpoint())
         if not checkpoint.is_file():
-            raise ModeleMaisonAbsent(str(checkpoint))
+            raise ModeleMaisonAbsent(
+                f"{checkpoint} (dossier présent : {checkpoint.parent.is_dir()}, "
+                f"contenu : {sorted(f.name for f in checkpoint.parent.glob('*'))[:8]})")
         # PyTorch n'est importé qu'ici : l'app reste légère avec le moteur Pro.
         from modele.inference import Transcripteur
 

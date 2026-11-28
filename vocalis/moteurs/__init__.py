@@ -1,5 +1,7 @@
 """Moteurs de transcription interchangeables."""
 
+import logging
+
 from .base import Moteur
 from .maison import ModeleMaisonAbsent, MoteurMaison, chemin_checkpoint
 from .pro import MoteurPro
@@ -20,6 +22,8 @@ def creer_moteur(reglages) -> tuple[Moteur, str | None]:
     if reglages.moteur == "maison":
         try:
             return MoteurMaison(), None
-        except ModeleMaisonAbsent:
+        except ModeleMaisonAbsent as e:
+            logging.getLogger("vocalis").warning(
+                "modèle maison introuvable (%s) : repli sur Whisper", e)
             return MoteurPro(reglages.modele_pro), AVERTISSEMENT_REPLI
     return MoteurPro(reglages.modele_pro), None
