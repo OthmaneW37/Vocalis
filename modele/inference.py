@@ -12,6 +12,8 @@ from .tokenizer import TokenizerBPE
 
 TRANCHE_MAX_S = 20.0        # durée maximale passée au modèle en une fois
 RECHERCHE_S = 5.0           # on cherche le creux d'énergie dans les 5 dernières secondes
+VOLUME_CIBLE = 0.05         # volume (RMS) typique des livres audio d'entraînement
+GAIN_MAX = 20.0             # n'amplifie pas un quasi-silence jusqu'à en faire du bruit
 
 
 def _sur_cpu(objet):
@@ -66,6 +68,19 @@ def decouper(audio: np.ndarray, sr: int = SR) -> list[tuple[int, int]]:
     return tranches
 
 
+def normaliser_volume(audio: np.ndarray) -> np.ndarray:
+    """Ramène la voix au volume des données d'entraînement.
+
+    Le spectrogramme n'est pas normalisé : une voix enregistrée 7 fois moins fort que
+    les livres audio (micro réglé bas) décale toutes ses valeurs et dégrade la
+    reconnaissance.
+    """
+    rms = float(np.sqrt(np.mean(audio ** 2))) if len(audio) else 0.0
+    if rms < 1e-4:
+        return audio
+    return (audio * min(VOLUME_CIBLE / rms, GAIN_MAX)).astype(np.float32)
+
+
 class Transcripteur:
     def __init__(self, checkpoint: Path):
         self.modele, self.tokenizer, self.infos = charger_checkpoint(checkpoint)
@@ -78,7 +93,8 @@ class Transcripteur:
         for debut, fin in decouper(np.asarray(audio, dtype=np.float32)):
             if fin - debut < 4 * HOP * 4:        # trop court pour le sous-échantillonnage
                 continue
-            mel = self.log_mel(torch.from_numpy(np.ascontiguousarray(audio[debut:fin]))[None])
+            tranche = normaliser_volume(np.ascontiguousarray(audio[debut:fin]))
+            mel = self.log_mel(torch.from_numpy(tranche)[None])
             log_probas, longueurs = self.modele(mel, torch.tensor([mel.shape[2]]))
             texte = decoder_glouton(log_probas, longueurs, self.tokenizer)[0]
             if texte:

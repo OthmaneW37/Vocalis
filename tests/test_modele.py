@@ -251,3 +251,16 @@ def test_decoupe_des_longs_enregistrements():
     assert all(fin - debut <= 20 * SR for debut, fin in tranches)
     assert 18 * SR <= tranches[0][1] <= 18.5 * SR   # la coupe tombe dans le silence
     assert decouper(np.zeros(0, dtype=np.float32)) == []
+
+
+def test_normaliser_volume():
+    from modele.inference import GAIN_MAX, VOLUME_CIBLE, normaliser_volume
+    voix = (0.006 * np.sin(np.arange(16000) / 5)).astype(np.float32)
+    rendu = normaliser_volume(voix)
+    assert np.sqrt((rendu ** 2).mean()) == pytest.approx(VOLUME_CIBLE, rel=1e-3)
+    assert rendu.dtype == np.float32
+    tres_faible = np.full(1000, 5e-4, dtype=np.float32)
+    assert np.abs(normaliser_volume(tres_faible)).max() == pytest.approx(5e-4 * GAIN_MAX)
+    silence = np.zeros(1000, dtype=np.float32)
+    assert (normaliser_volume(silence) == 0).all()
+    assert len(normaliser_volume(np.zeros(0, dtype=np.float32))) == 0
