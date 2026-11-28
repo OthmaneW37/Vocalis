@@ -1,0 +1,9 @@
+{
+  "phrases_entrainement": 90,
+  "minutes_voix": 3.9025000000000003,
+  "wer_avant": 0.7125,
+  "cer_avant": 0.4396551724137931,
+  "wer_apres": 0.55,
+  "cer_apres": 0.28879310344827586,
+  "modele": "entrainements\\adaptation\\run\\meilleur.pt"
+}

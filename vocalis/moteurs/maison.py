@@ -1,0 +1,57 @@
+"""Moteur Maison : le modèle Conformer + CTC entraîné de zéro dans `modele/`."""
+
+import time
+from pathlib import Path
+
+import numpy as np
+
+from stt.audio_base import SR
+from stt.resultat import Resultat
+
+from ..chemins import dossier_donnees
+
+
+class ModeleMaisonAbsent(Exception):
+    """Aucun checkpoint entraîné n'est disponible."""
+
+
+NOM_FICHIER = "modele_maison.pt"
+# Dossier `modeles/` du projet : visible quel que soit le programme qui lance l'app
+# (un programme « empaqueté » Windows voit un autre %APPDATA% que l'utilisateur).
+DOSSIER_PROJET = Path(__file__).resolve().parents[2] / "modeles"
+
+
+def emplacements_checkpoint() -> list[Path]:
+    """Où chercher le modèle maison, par ordre de priorité."""
+    return [dossier_donnees() / NOM_FICHIER, DOSSIER_PROJET / NOM_FICHIER]
+
+
+def chemin_checkpoint() -> Path:
+    """Premier emplacement où le modèle existe, sinon le premier de la liste."""
+    emplacements = emplacements_checkpoint()
+    return next((c for c in emplacements if c.is_file()), emplacements[0])
+
+
+class MoteurMaison:
+    nom = "Modèle maison"
+
+    def __init__(self, checkpoint: Path | None = None):
+        checkpoint = Path(checkpoint or chemin_checkpoint())
+        if not checkpoint.is_file():
+            raise ModeleMaisonAbsent(
+                "cherché dans : " + ", ".join(str(c) for c in emplacements_checkpoint()))
+        # PyTorch n'est importé qu'ici : l'app reste légère avec le moteur Pro.
+        from modele.inference import Transcripteur
+
+        self._transcripteur = Transcripteur(checkpoint)
+
+    def transcrire(self, audio: np.ndarray, langue: str | None = None) -> Resultat:
+        if len(audio) == 0:
+            return Resultat("", langue="fr")
+        t0 = time.perf_counter()
+        segments = self._transcripteur.transcrire(audio)
+        return Resultat(
+            texte=" ".join(t for _, _, t in segments),
+            segments=segments, langue="fr",
+            duree_audio=len(audio) / SR,
+            temps_calcul=time.perf_counter() - t0)

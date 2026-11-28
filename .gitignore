@@ -12,3 +12,16 @@ __pycache__/
 .claude/
 .vscode/
 .idea/
+
+# Données et modèles
+donnees/
+entrainements/
+*.pt
+build/
+dist/
+.venv-gpu/
+donnees_essai/
+donnees_preparation.log
+
+# Enregistrements personnels (voix de l utilisateur)
+samples/ma_voix/
