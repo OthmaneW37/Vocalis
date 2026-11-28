@@ -30,7 +30,9 @@ def test_pro_silence_rend_un_texte_vide(pro):
     assert pro.transcrire(np.zeros(0, dtype=np.float32), "fr").texte == ""
 
 
-def test_maison_sans_checkpoint():
+def test_maison_sans_checkpoint(tmp_path, monkeypatch):
+    import vocalis.moteurs.maison as maison
+    monkeypatch.setattr(maison, "DOSSIER_PROJET", tmp_path)
     with pytest.raises(ModeleMaisonAbsent):
         MoteurMaison()
 
@@ -42,3 +44,13 @@ def test_creer_moteur_repli_sur_pro(monkeypatch):
     assert moteur == ("pro", "base") and avertissement
     moteur, avertissement = creer_moteur(Reglages(moteur="pro"))
     assert moteur == ("pro", "small") and avertissement is None
+
+
+def test_modele_trouve_dans_le_dossier_du_projet(tmp_path, monkeypatch):
+    import vocalis.moteurs.maison as maison
+    monkeypatch.setattr(maison, "DOSSIER_PROJET", tmp_path)
+    assert maison.chemin_checkpoint() == maison.dossier_donnees() / "modele_maison.pt"
+    (tmp_path / "modele_maison.pt").write_bytes(b"x")
+    assert maison.chemin_checkpoint() == tmp_path / "modele_maison.pt"
+    (maison.dossier_donnees() / "modele_maison.pt").write_bytes(b"y")
+    assert maison.chemin_checkpoint() == maison.dossier_donnees() / "modele_maison.pt"

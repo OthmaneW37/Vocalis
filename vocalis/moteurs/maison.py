@@ -15,8 +15,21 @@ class ModeleMaisonAbsent(Exception):
     """Aucun checkpoint entraîné n'est disponible."""
 
 
+NOM_FICHIER = "modele_maison.pt"
+# Dossier `modeles/` du projet : visible quel que soit le programme qui lance l'app
+# (un programme « empaqueté » Windows voit un autre %APPDATA% que l'utilisateur).
+DOSSIER_PROJET = Path(__file__).resolve().parents[2] / "modeles"
+
+
+def emplacements_checkpoint() -> list[Path]:
+    """Où chercher le modèle maison, par ordre de priorité."""
+    return [dossier_donnees() / NOM_FICHIER, DOSSIER_PROJET / NOM_FICHIER]
+
+
 def chemin_checkpoint() -> Path:
-    return dossier_donnees() / "modele_maison.pt"
+    """Premier emplacement où le modèle existe, sinon le premier de la liste."""
+    emplacements = emplacements_checkpoint()
+    return next((c for c in emplacements if c.is_file()), emplacements[0])
 
 
 class MoteurMaison:
@@ -26,8 +39,7 @@ class MoteurMaison:
         checkpoint = Path(checkpoint or chemin_checkpoint())
         if not checkpoint.is_file():
             raise ModeleMaisonAbsent(
-                f"{checkpoint} (dossier présent : {checkpoint.parent.is_dir()}, "
-                f"contenu : {sorted(f.name for f in checkpoint.parent.glob('*'))[:8]})")
+                "cherché dans : " + ", ".join(str(c) for c in emplacements_checkpoint()))
         # PyTorch n'est importé qu'ici : l'app reste légère avec le moteur Pro.
         from modele.inference import Transcripteur
 
