@@ -1,5 +1,6 @@
 """Assemblage de l'app : zone de notification, raccourci, contrôleur, fenêtres."""
 
+import logging
 import sys
 import threading
 
@@ -19,6 +20,8 @@ from .saisie import coller_texte
 from .ui.fenetre import FenetrePrincipale
 from .ui.pastille import Pastille
 from .ui.style import ROUGE, icone
+
+journal = logging.getLogger("vocalis")
 
 
 class Vocalis(QObject):
@@ -105,7 +108,11 @@ class Vocalis(QObject):
     def _charger_moteur(self) -> None:
         self._demande += 1
         self.controleur.changer_moteur(None)
-        self._statut("chargement du moteur…")
+        nom = "du modèle maison" if self.reglages.moteur == "maison" else "de Whisper"
+        self.controleur.raison_indisponible = (f"Chargement {nom} en cours, "
+                                               "réessaie dans quelques secondes.")
+        journal.info("chargement du moteur %s (demande %d)", self.reglages.moteur, self._demande)
+        self._statut(f"chargement {nom}…")
         threading.Thread(target=self._travail_moteur,
                          args=(self.reglages, self._demande), daemon=True).start()
 
@@ -114,11 +121,14 @@ class Vocalis(QObject):
             moteur, avertissement = creer_moteur(reglages)
             self._moteur_pret.emit(moteur, avertissement, demande)
         except Exception as e:
+            journal.exception("échec du chargement du moteur %s", reglages.moteur)
             self._moteur_echec.emit(str(e), demande)
 
     def _sur_moteur_pret(self, moteur, avertissement, demande) -> None:
         if demande != self._demande:
             return              # un réglage plus récent a relancé un chargement
+        journal.info("moteur prêt : %s%s", moteur.nom,
+                     f" (avertissement : {avertissement})" if avertissement else "")
         self.controleur.changer_moteur(moteur)
         self._statut(f"{moteur.nom} prêt · {self._consigne()}")
         self.pastille.afficher_message(avertissement or f"Prêt · {self._consigne()}", 3500)
@@ -126,12 +136,14 @@ class Vocalis(QObject):
     def _sur_moteur_echec(self, message, demande) -> None:
         if demande != self._demande:
             return
+        self.controleur.raison_indisponible = f"Moteur indisponible : {message}"
         self._statut(f"moteur indisponible : {message}")
         self.pastille.afficher_message("Le moteur n'a pas pu être chargé", 4000)
 
     # --- Événements ----------------------------------------------------------
 
     def _sur_texte(self, texte: str) -> None:
+        journal.info("dictée (%s) : %d caractères", self.controleur.moteur.nom, len(texte))
         presse_papiers = self.app.clipboard()
         if self.reglages.coller:
             coller_texte(texte, presse_papiers)
@@ -164,7 +176,20 @@ class Vocalis(QObject):
         self.app.quit()
 
 
+def configurer_journal() -> None:
+    """Journal dans %APPDATA%\Vocalis\vocalis.log (le texte dicté n'y est pas écrit)."""
+    from logging.handlers import RotatingFileHandler
+
+    sortie = RotatingFileHandler(dossier_donnees() / "vocalis.log", maxBytes=1_000_000,
+                                 backupCount=1, encoding="utf-8")
+    sortie.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    journal.addHandler(sortie)
+    journal.setLevel(logging.INFO)
+
+
 def main() -> int:
+    configurer_journal()
+    journal.info("démarrage de Vocalis")
     app = QApplication(sys.argv)
     app.setApplicationName("Vocalis")
     app.setQuitOnLastWindowClosed(False)

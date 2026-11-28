@@ -140,4 +140,12 @@ def test_moteur_pas_encore_charge(qapp):
     c, _, j = _monter(qapp, _voix())
     c.changer_moteur(None)
     c.debut_dictee()
-    assert c.etat == REPOS and "chargement" in j["erreurs"][0]
+    assert c.etat == REPOS and "charge" in j["erreurs"][0]
+
+
+def test_message_quand_le_moteur_est_indisponible(qapp):
+    c, _, j = _monter(qapp, _voix())
+    c.changer_moteur(None)
+    c.raison_indisponible = "Moteur indisponible : fichier abîmé"
+    c.debut_dictee()
+    assert c.etat == REPOS and j["erreurs"] == ["Moteur indisponible : fichier abîmé"]

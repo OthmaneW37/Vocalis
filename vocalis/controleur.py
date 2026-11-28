@@ -29,6 +29,8 @@ class Controleur(QObject):
         self.historique = historique
         self.reglages = reglages
         self.etat = REPOS
+        # Message affiché si on dicte alors qu'aucun moteur n'est disponible.
+        self.raison_indisponible = "Le moteur se charge encore, réessaie dans quelques secondes."
         enregistreur.sur_niveau = self.niveau.emit
         self._termine.connect(self._sur_termine)
         self._garde_fou = QTimer(self)
@@ -47,7 +49,7 @@ class Controleur(QObject):
         if self.etat != REPOS:
             return                  # déjà en écoute, ou transcription en cours
         if self.moteur is None:
-            self.erreur.emit("Le moteur de transcription est encore en chargement.")
+            self.erreur.emit(self.raison_indisponible)
             return
         try:
             self.enregistreur.demarrer()

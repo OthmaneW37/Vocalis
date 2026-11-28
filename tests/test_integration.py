@@ -60,3 +60,26 @@ def test_dictee_de_bout_en_bout(qapp, monkeypatch):
         assert [e.texte for e in vocalis.historique.lister()] == colles
     finally:
         vocalis.tray.hide()
+
+
+def test_echec_de_chargement_explique(qapp, monkeypatch):
+    """Si le moteur ne se charge pas, dicter affiche la vraie raison (pas « en chargement »)."""
+    import vocalis.app as module
+    from vocalis.raccourci import EcouteurClavier
+
+    def casse(reglages):
+        raise RuntimeError("fichier abîmé")
+
+    monkeypatch.setattr(EcouteurClavier, "demarrer", lambda self: None)
+    monkeypatch.setattr(module, "creer_moteur", casse)
+    vocalis = module.Vocalis(qapp)
+    try:
+        assert "réessaie" in vocalis.controleur.raison_indisponible
+        _attendre(lambda: "indisponible" in vocalis.controleur.raison_indisponible, 5000)
+        erreurs = []
+        vocalis.controleur.erreur.connect(erreurs.append)
+        vocalis.controleur.debut_dictee()
+        assert erreurs == ["Moteur indisponible : fichier abîmé"]
+        assert "indisponible" in vocalis.fenetre.statut.text()
+    finally:
+        vocalis.tray.hide()
