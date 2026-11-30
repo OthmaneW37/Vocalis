@@ -24,4 +24,4 @@ donnees_essai/
 donnees_preparation.log
 
 # Enregistrements personnels (voix de l utilisateur)
-samples/ma_voix/
+samples/ma_voix*/

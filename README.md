@@ -126,7 +126,7 @@ Le journal complet et les résultats bruts sont dans `docs/resultats/`.
 
 | Fichier | Rôle |
 |---|---|
-| `app.py` | application Gradio : importer un audio (ou parler au micro) → transcription Whisper |
+| `app.py` | application Gradio : Whisper, modèle maison ou comparaison des deux sur le même audio |
 | `demo_etapes.ipynb` | notebook qui déroule les 7 étapes signal → texte, avec figures et WER |
 | `stt/` | lecture audio, log-Mel, Whisper via Transformers, WER, SRT |
 | `samples/` | enregistrements de test + `references.json` |
@@ -140,3 +140,45 @@ Le journal complet et les résultats bruts sont dans `docs/resultats/`.
 ```
 
 Puis ouvrir http://127.0.0.1:7860.
+
+### Comparer Whisper et le modèle maison dans Gradio
+
+1. Installe les dépendances de la démo avec `requirements.txt` et télécharge
+   `modeles/modele_maison.pt` comme indiqué plus haut. Le moteur maison utilise
+   PyTorch, déjà inclus dans les dépendances de cette démo.
+2. Lance `python app.py`, puis importe un audio français ou enregistre-toi au micro.
+3. Choisis **Comparer les deux**. Le français et la transcription sont imposés,
+   car le modèle maison ne reconnaît pas d'autres langues et ne traduit pas.
+4. Saisis les mots réellement prononcés dans **Texte attendu** pour calculer le WER.
+5. Clique sur **Transcrire / comparer** : les deux transcriptions apparaissent côte
+   à côte, avec les erreurs, le temps de calcul, les segments et les sous-titres.
+   Le bilan s'affiche sous les résultats et un rapport JSON est téléchargeable.
+
+Les modèles sont chargés à la première demande, puis réutilisés. Le lancement
+de l'interface seul ne télécharge aucun modèle. Les temps affichés excluent le
+chargement, mais incluent la détection de langue de Whisper. La démo conserve
+Whisper via **Transformers**, comme le notebook ; ses temps ne sont pas ceux du
+moteur Pro **faster-whisper** de l'application Windows. Les mêmes mots de référence
+et la même normalisation sont utilisés pour les deux WER. Le WER peut dépasser
+100 % s'il y a beaucoup de mots ajoutés.
+
+Si un moteur échoue, son erreur reste visible et le résultat de l'autre est
+conservé. Un modèle maison absent n'est jamais remplacé par Whisper dans cette
+comparaison. Sans référence, le WER est laissé vide.
+
+### Mesurer les résultats sur vos voix
+
+Le guide [docs/comparer_les_voix.md](docs/comparer_les_voix.md) décrit un protocole
+calme/bruit et les commandes d'enregistrement. Pour comparer un dossier contenant
+des audios français et son fichier `references.json` :
+
+```powershell
+.venv\Scripts\python -m outils.comparer --dossier samples/ma_voix --condition calme --sortie docs/resultats/voix_calme
+```
+
+Deux fichiers sont créés : `voix_calme.json` (détails et résumé) et `voix_calme.csv`
+(une ligne par fichier et par moteur, séparateur `;`, encodage UTF-8 avec BOM pour
+Excel). Le WER global est calculé en divisant la somme des erreurs par la somme des
+mots de référence. Les échecs sont comptés séparément ; un rapport incomplet est
+signalé et la commande renvoie un code d'échec. Aucune mesure réelle sur vos voix
+n'est fournie tant que vous n'avez pas enregistré et évalué vos propres audios.
