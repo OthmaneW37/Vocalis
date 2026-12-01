@@ -20,6 +20,7 @@ from ..micro import lister_micros
 from ..moteurs import chemin_checkpoint
 from ..raccourci import analyser
 from .style import FEUILLE, icone
+from .editeur import EditeurTranscription
 
 LANGUES = [("Français", "fr"), ("Anglais", "en"), ("Arabe", "ar"),
            ("Espagnol", "es"), ("Détection automatique", None)]
@@ -211,13 +212,13 @@ class OngletFichier(QWidget):
         self.b_copier = QPushButton("Copier le texte")
         self.etat = QLabel("Formats lus : wav, mp3, flac, ogg.")
         self.etat.setObjectName("doux")
-        self.texte = QPlainTextEdit()
-        self.texte.setReadOnly(True)
-        self.texte.setPlaceholderText("La transcription du fichier s'affichera ici.")
+        self.editeur = EditeurTranscription()
+        self.texte = self.editeur.apercu
+        self.editeur.modifie.connect(self._maj_boutons)
         self.b_choisir.clicked.connect(self.choisir)
         self.b_srt.clicked.connect(self.exporter)
         self.b_copier.clicked.connect(
-            lambda: QGuiApplication.clipboard().setText(self.texte.toPlainText()))
+            lambda: QGuiApplication.clipboard().setText(self.editeur.texte()))
         self._termine.connect(self._sur_termine)
         self._maj_boutons()
 
@@ -231,11 +232,11 @@ class OngletFichier(QWidget):
         page = QVBoxLayout(self)
         page.setContentsMargins(20, 20, 20, 20)
         page.addLayout(haut)
-        page.addWidget(self.texte, 1)
+        page.addWidget(self.editeur, 1)
         page.addLayout(bas)
 
     def _maj_boutons(self) -> None:
-        pret = self.resultat is not None and bool(self.resultat.texte)
+        pret = self.resultat is not None and bool(self.editeur.texte())
         self.b_srt.setEnabled(pret)
         self.b_copier.setEnabled(pret)
 
@@ -252,7 +253,8 @@ class OngletFichier(QWidget):
             self.etat.setText("Le moteur est encore en chargement, réessaie dans un instant.")
             return
         self.chemin, self.resultat = chemin, None
-        self.texte.clear()
+        self.editeur.effacer()
+        self.editeur.setEnabled(False)
         self.b_choisir.setEnabled(False)
         self._maj_boutons()
         self.etat.setText(f"Transcription de {chemin.name} avec {moteur.nom}…")
@@ -268,11 +270,12 @@ class OngletFichier(QWidget):
 
     def _sur_termine(self, resultat, erreur) -> None:
         self.b_choisir.setEnabled(True)
+        self.editeur.setEnabled(True)
         if erreur:
             self.etat.setText(erreur)
         else:
             self.resultat = resultat
-            self.texte.setPlainText(resultat.texte)
+            self.editeur.charger(resultat)
             self.etat.setText(
                 f"{self.chemin.name} · {resultat.duree_audio:.1f} s d'audio · "
                 f"transcrit en {resultat.temps_calcul:.1f} s"
@@ -280,12 +283,14 @@ class OngletFichier(QWidget):
         self._maj_boutons()
 
     def exporter(self) -> None:
+        if not self.editeur.document or not self.editeur.texte():
+            return
         defaut = str(self.chemin.with_suffix(".srt")) if self.chemin else "transcription.srt"
         chemin, _ = QFileDialog.getSaveFileName(self, "Exporter les sous-titres", defaut,
                                                 "Sous-titres (*.srt)")
         if chemin:
             Path(chemin).write_text(
-                vers_srt(self.resultat.segments, self.resultat.duree_audio), encoding="utf-8")
+                self.editeur.document.srt(), encoding="utf-8")
             self.etat.setText(f"Sous-titres enregistrés : {Path(chemin).name}")
 
 
