@@ -1,6 +1,7 @@
 """Mise en forme locale de la dictée, indépendante des moteurs de reconnaissance."""
 
 import re
+import unicodedata
 
 COMMANDES = {
     "nouveau paragraphe": "\n\n",
@@ -47,3 +48,26 @@ def interpreter_commandes(texte: str) -> str:
     texte = re.sub(r"[ \t]+([,.;:!?])", r"\1", texte)
     texte = re.sub(r"[ \t]*\n[ \t]*", "\n", texte)
     return texte.strip(" \t")
+
+
+def appliquer_corrections(texte: str, corrections: dict[str, str]) -> str:
+    """Mots entiers, phrases les plus longues en premier, un seul remplacement.
+
+    Les valeurs ne sont jamais réinterprétées : A→B et B→C ne transforment pas A
+    en C et les cycles ne bouclent pas. Les majuscules de la valeur sont conservées.
+    """
+    if not corrections:
+        return texte
+    correspondances = {unicodedata.normalize('NFC', k).strip().casefold(): v
+                       for k, v in corrections.items() if k.strip()}
+    if not correspondances:
+        return texte
+    choix = sorted(correspondances, key=len, reverse=True)
+    motif = re.compile(r'(?<!\w)(' + '|'.join(re.escape(k) for k in choix) + r')(?!\w)', re.IGNORECASE)
+    return motif.sub(lambda m: correspondances.get(m.group().casefold(), m.group()), unicodedata.normalize('NFC', texte))
+
+
+def traiter_texte(texte: str, *, commandes=False, corrections=None) -> str:
+    if commandes:
+        texte = interpreter_commandes(texte)
+    return appliquer_corrections(texte, corrections or {})

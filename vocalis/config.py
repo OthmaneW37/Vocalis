@@ -1,7 +1,7 @@
 """Réglages de l'app, enregistrés en JSON dans le dossier de données."""
 
 import json
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 
 from .chemins import dossier_donnees
 
@@ -21,6 +21,8 @@ class Reglages:
     coller: bool = True                # coller dans la fenêtre active
     demarrage_auto: bool = False
     commandes_vocales: bool = False     # ponctuation et retours à la ligne en français
+    corrections: dict[str, str] = field(default_factory=dict)
+    corrections_actives: bool = True
 
     @staticmethod
     def chemin():
@@ -58,6 +60,12 @@ class Reglages:
         self.demarrage_auto = bool(self.demarrage_auto)
         if not isinstance(self.commandes_vocales, bool):
             self.commandes_vocales = defaut.commandes_vocales
+        if not isinstance(self.corrections, dict):
+            self.corrections = {}
+        self.corrections = {k.strip(): v for k, v in self.corrections.items()
+                            if isinstance(k, str) and k.strip() and isinstance(v, str)}
+        if not isinstance(self.corrections_actives, bool):
+            self.corrections_actives = True
         return self
 
     def enregistrer(self) -> None:
