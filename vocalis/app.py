@@ -31,12 +31,12 @@ class Vocalis(QObject):
     _touche_fin = Signal()
 
     def __init__(self, app: QApplication):
-        super().__init__()
+        super().__init__(app)
         self.app = app
         self.reglages = Reglages.charger()
         self.historique = Historique()
         self.controleur = Controleur(None, Enregistreur(self.reglages.micro),
-                                     self.historique, self.reglages)
+                                     self.historique, self.reglages, parent=self)
         self.pastille = Pastille()
         self.fenetre = FenetrePrincipale(self.reglages, self.historique,
                                          lambda: self.controleur.moteur)

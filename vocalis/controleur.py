@@ -2,7 +2,7 @@
 
 import threading
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
 
 from stt.audio_base import SR
 
@@ -23,7 +23,7 @@ class Controleur(QObject):
     _termine = Signal(object, object)   # (Resultat | None, Exception | None)
 
     def __init__(self, moteur, enregistreur, historique, reglages, parent=None):
-        super().__init__(parent)
+        super().__init__(parent if parent is not None else QCoreApplication.instance())
         self.moteur = moteur            # None tant que le modèle se charge
         self.enregistreur = enregistreur
         self.historique = historique

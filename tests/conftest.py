@@ -23,5 +23,22 @@ def dossier_isole(tmp_path, monkeypatch):
 
 @pytest.fixture(scope="session")
 def qapp():
+    import gc
+    import shiboken6
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtGui import QFontDatabase
     from PySide6.QtWidgets import QApplication
-    return QApplication.instance() or QApplication([])
+    existante = QApplication.instance()
+    app = existante or QApplication([])
+    # Le backend offscreen n'utilise pas la base des polices Windows. Fournir
+    # une police réelle évite les glyphes vides dans les rendus de test.
+    police = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / 'segoeui.ttf'
+    if app.platformName() == 'offscreen' and police.is_file():
+        QFontDatabase.addApplicationFont(str(police))
+    yield app
+    for fenetre in app.topLevelWidgets():
+        fenetre.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gc.collect()
+    if existante is None:
+        shiboken6.delete(app)
