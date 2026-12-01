@@ -21,6 +21,8 @@ from ..moteurs import chemin_checkpoint
 from ..raccourci import analyser
 from .style import FEUILLE, icone
 from .editeur import EditeurTranscription
+from .corrections import OngletCorrections
+from ..texte import appliquer_corrections
 
 LANGUES = [("Français", "fr"), ("Anglais", "en"), ("Arabe", "ar"),
            ("Espagnol", "es"), ("Détection automatique", None)]
@@ -200,16 +202,19 @@ class OngletHistorique(QWidget):
 class OngletFichier(QWidget):
     _termine = Signal(object, object)       # (Resultat | None, message d'erreur | None)
 
-    def __init__(self, obtenir_moteur: Callable, obtenir_langue: Callable):
+    def __init__(self, obtenir_moteur: Callable, obtenir_langue: Callable, obtenir_reglages=None):
         super().__init__()
         self._obtenir_moteur = obtenir_moteur
         self._obtenir_langue = obtenir_langue
+        self._obtenir_reglages = obtenir_reglages
         self.resultat = None
         self.chemin: Path | None = None
         self.b_choisir = QPushButton("Choisir un fichier audio…")
         self.b_choisir.setObjectName("principal")
         self.b_srt = QPushButton("Exporter en .srt")
         self.b_copier = QPushButton("Copier le texte")
+        self.b_corrections = QPushButton('Appliquer mes corrections')
+        self.b_corrections.clicked.connect(self.corriger)
         self.etat = QLabel("Formats lus : wav, mp3, flac, ogg.")
         self.etat.setObjectName("doux")
         self.editeur = EditeurTranscription()
@@ -227,6 +232,7 @@ class OngletFichier(QWidget):
         haut.addWidget(self.etat, 1)
         bas = QHBoxLayout()
         bas.addWidget(self.b_copier)
+        bas.addWidget(self.b_corrections)
         bas.addWidget(self.b_srt)
         bas.addStretch(1)
         page = QVBoxLayout(self)
@@ -239,6 +245,16 @@ class OngletFichier(QWidget):
         pret = self.resultat is not None and bool(self.editeur.texte())
         self.b_srt.setEnabled(pret)
         self.b_copier.setEnabled(pret)
+        self.b_corrections.setEnabled(pret and self._obtenir_reglages is not None)
+
+    def corriger(self):
+        if self.editeur.document and self._obtenir_reglages:
+            reglages = self._obtenir_reglages()
+            if not reglages.corrections_actives:
+                self.etat.setText('Les corrections personnalisées sont désactivées.')
+                return
+            self.editeur.document.transformer(lambda t: appliquer_corrections(t, reglages.corrections))
+            self.editeur._remplir()
 
     def choisir(self) -> None:
         chemin, _ = QFileDialog.getOpenFileName(
@@ -311,12 +327,15 @@ class FenetrePrincipale(QWidget):
 
         self.historique = OngletHistorique(historique)
         self.reglages = OngletReglages(reglages)
-        self.fichier = OngletFichier(obtenir_moteur, lambda: self._reglages.langue)
+        self.fichier = OngletFichier(obtenir_moteur, lambda: self._reglages.langue, lambda: self._reglages)
+        self.corrections = OngletCorrections(reglages)
+        self.corrections.enregistres.connect(self._sur_corrections)
         self.reglages.enregistres.connect(self._garder)
         self.onglets = QTabWidget()
         self.onglets.addTab(self.historique, "Historique")
         self.onglets.addTab(self.fichier, "Fichier audio")
         self.onglets.addTab(self.reglages, "Réglages")
+        self.onglets.addTab(self.corrections, 'Corrections')
 
         entete = QVBoxLayout()
         entete.setContentsMargins(20, 18, 20, 6)
@@ -329,6 +348,11 @@ class FenetrePrincipale(QWidget):
 
     def _garder(self, reglages: Reglages) -> None:
         self._reglages = reglages
+        self.reglages._base = reglages
+
+    def _sur_corrections(self, corrections, actif):
+        self.reglages.enregistres.emit(replace(self._reglages, corrections=corrections,
+                                              corrections_actives=actif))
 
     def afficher_statut(self, texte: str) -> None:
         self.statut.setText(texte)
