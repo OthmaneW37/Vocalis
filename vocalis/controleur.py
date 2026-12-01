@@ -7,6 +7,7 @@ from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
 from stt.audio_base import SR
 
 from .micro import MicroIndisponible
+from .texte import interpreter_commandes
 from .vad import rogner_silences
 
 REPOS, ECOUTE, TRANSCRIPTION = "repos", "ecoute", "transcription"
@@ -93,6 +94,9 @@ class Controleur(QObject):
         if not texte:
             self.info.emit("Rien n'a été reconnu")
             return
+        langue = resultat.langue or self.reglages.langue
+        if self.reglages.commandes_vocales and langue in {None, "fr"}:
+            texte = interpreter_commandes(texte)
         self.historique.ajouter(texte, moteur.nom, resultat.duree_audio,
                                 resultat.temps_calcul)
         self.texte_pret.emit(texte)

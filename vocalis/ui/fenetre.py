@@ -55,6 +55,12 @@ class OngletReglages(QWidget):
         self.coller.setChecked(reglages.coller)
         self.demarrage = QCheckBox("Lancer Vocalis au démarrage de Windows")
         self.demarrage.setChecked(reglages.demarrage_auto)
+        self.commandes = QCheckBox("Interpréter les commandes vocales en français")
+        self.commandes.setChecked(reglages.commandes_vocales)
+        self.commandes.setToolTip(
+            "point, virgule, nouvelle ligne, nouveau paragraphe, deux points, "
+            "point virgule, point d'interrogation, point d'exclamation. "
+            "Désactive cette option pour dicter ces mots littéralement.")
         self.message = QLabel("")
         self.note_maison = QLabel("")
         self.note_maison.setObjectName("doux")
@@ -71,6 +77,7 @@ class OngletReglages(QWidget):
         formulaire.addRow("Langue", self.langue)
         formulaire.addRow("Micro", self.micro)
         formulaire.addRow("", self.coller)
+        formulaire.addRow("", self.commandes)
         formulaire.addRow("", self.demarrage)
 
         bouton = QPushButton("Enregistrer")
@@ -105,6 +112,7 @@ class OngletReglages(QWidget):
                        modele_pro=self.modele_pro.currentData(),
                        langue=self.langue.currentData(), micro=self.micro.currentData(),
                        coller=self.coller.isChecked(),
+                       commandes_vocales=self.commandes.isChecked(),
                        demarrage_auto=self.demarrage.isChecked())
 
     def valider(self) -> None:

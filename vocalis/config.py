@@ -20,6 +20,7 @@ class Reglages:
     micro: int | None = None           # None = micro par défaut de Windows
     coller: bool = True                # coller dans la fenêtre active
     demarrage_auto: bool = False
+    commandes_vocales: bool = False     # ponctuation et retours à la ligne en français
 
     @staticmethod
     def chemin():
@@ -55,6 +56,8 @@ class Reglages:
             self.micro = None
         self.coller = bool(self.coller)
         self.demarrage_auto = bool(self.demarrage_auto)
+        if not isinstance(self.commandes_vocales, bool):
+            self.commandes_vocales = defaut.commandes_vocales
         return self
 
     def enregistrer(self) -> None:
