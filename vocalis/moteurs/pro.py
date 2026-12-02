@@ -1,6 +1,7 @@
 """Moteur Pro : Whisper via faster-whisper (CTranslate2), sur CPU en int8."""
 
 import time
+import threading
 
 import numpy as np
 
@@ -10,6 +11,7 @@ from stt.resultat import Resultat
 
 class MoteurPro:
     def __init__(self, taille: str = "small"):
+        self._verrou = threading.Lock()
         from faster_whisper import WhisperModel
         from ..modeles import chemin_disponible
 
@@ -26,6 +28,10 @@ class MoteurPro:
             self._modele = WhisperModel(taille, **options)
 
     def transcrire(self, audio: np.ndarray, langue: str | None = None) -> Resultat:
+        with self._verrou:
+            return self._transcrire(audio, langue)
+
+    def _transcrire(self, audio, langue):
         duree = len(audio) / SR
         if len(audio) == 0:
             return Resultat("", duree_audio=0.0)

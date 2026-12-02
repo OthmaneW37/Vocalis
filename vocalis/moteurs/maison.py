@@ -1,6 +1,7 @@
 """Moteur Maison : le modèle Conformer + CTC entraîné de zéro dans `modele/`."""
 
 import time
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +37,7 @@ class MoteurMaison:
     nom = "Modèle maison"
 
     def __init__(self, checkpoint: Path | None = None):
+        self._verrou = threading.Lock()
         checkpoint = Path(checkpoint or chemin_checkpoint())
         if not checkpoint.is_file():
             raise ModeleMaisonAbsent(
@@ -46,6 +48,10 @@ class MoteurMaison:
         self._transcripteur = Transcripteur(checkpoint)
 
     def transcrire(self, audio: np.ndarray, langue: str | None = None) -> Resultat:
+        with self._verrou:
+            return self._transcrire(audio, langue)
+
+    def _transcrire(self, audio, langue):
         if len(audio) == 0:
             return Resultat("", langue="fr")
         t0 = time.perf_counter()

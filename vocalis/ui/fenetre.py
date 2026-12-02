@@ -23,6 +23,7 @@ from .style import FEUILLE, icone
 from .editeur import EditeurTranscription
 from .corrections import OngletCorrections
 from .modeles import OngletModeles
+from .direct import OngletDirect
 from ..texte import appliquer_corrections
 
 LANGUES = [("Français", "fr"), ("Anglais", "en"), ("Arabe", "ar"),
@@ -61,6 +62,8 @@ class OngletReglages(QWidget):
         self.demarrage.setChecked(reglages.demarrage_auto)
         self.commandes = QCheckBox("Interpréter les commandes vocales en français")
         self.commandes.setChecked(reglages.commandes_vocales)
+        self.apercu_direct = QCheckBox('Aperçu pendant la dictée (consomme davantage de CPU)')
+        self.apercu_direct.setChecked(reglages.apercu_direct)
         self.commandes.setToolTip(
             "point, virgule, nouvelle ligne, nouveau paragraphe, deux points, "
             "point virgule, point d'interrogation, point d'exclamation. "
@@ -82,6 +85,7 @@ class OngletReglages(QWidget):
         formulaire.addRow("Micro", self.micro)
         formulaire.addRow("", self.coller)
         formulaire.addRow("", self.commandes)
+        formulaire.addRow("", self.apercu_direct)
         formulaire.addRow("", self.demarrage)
 
         bouton = QPushButton("Enregistrer")
@@ -117,6 +121,7 @@ class OngletReglages(QWidget):
                        langue=self.langue.currentData(), micro=self.micro.currentData(),
                        coller=self.coller.isChecked(),
                        commandes_vocales=self.commandes.isChecked(),
+                       apercu_direct=self.apercu_direct.isChecked(),
                        demarrage_auto=self.demarrage.isChecked())
 
     def valider(self) -> None:
@@ -318,7 +323,7 @@ class FenetrePrincipale(QWidget):
         self.setWindowTitle("Vocalis")
         self.setWindowIcon(icone())
         self.setStyleSheet(FEUILLE)
-        self.resize(620, 560)
+        self.resize(800, 650)
         self._reglages = reglages
 
         titre = QLabel("Vocalis")
@@ -333,6 +338,7 @@ class FenetrePrincipale(QWidget):
         self.corrections = OngletCorrections(reglages)
         self.corrections.enregistres.connect(self._sur_corrections)
         self.modeles = OngletModeles()
+        self.direct = OngletDirect(reglages.apercu_direct)
         self.modeles.modele_installe.connect(self.modele_installe.emit)
         self.modeles.modele_installe.connect(lambda _: self.reglages._maj_note())
         self.reglages.enregistres.connect(self._garder)
@@ -342,6 +348,7 @@ class FenetrePrincipale(QWidget):
         self.onglets.addTab(self.reglages, "Réglages")
         self.onglets.addTab(self.corrections, 'Corrections')
         self.onglets.addTab(self.modeles, 'Modèles')
+        self.onglets.addTab(self.direct, 'Dictée en direct')
 
         entete = QVBoxLayout()
         entete.setContentsMargins(20, 18, 20, 6)
@@ -355,6 +362,7 @@ class FenetrePrincipale(QWidget):
     def _garder(self, reglages: Reglages) -> None:
         self._reglages = reglages
         self.reglages._base = reglages
+        self.direct.regler(reglages.apercu_direct)
 
     def _sur_corrections(self, corrections, actif):
         self.reglages.enregistres.emit(replace(self._reglages, corrections=corrections,

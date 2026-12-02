@@ -23,6 +23,7 @@ class Reglages:
     commandes_vocales: bool = False     # ponctuation et retours à la ligne en français
     corrections: dict[str, str] = field(default_factory=dict)
     corrections_actives: bool = True
+    apercu_direct: bool = False
 
     @staticmethod
     def chemin():
@@ -66,6 +67,8 @@ class Reglages:
                             if isinstance(k, str) and k.strip() and isinstance(v, str)}
         if not isinstance(self.corrections_actives, bool):
             self.corrections_actives = True
+        if not isinstance(self.apercu_direct, bool):
+            self.apercu_direct = False
         return self
 
     def enregistrer(self) -> None:

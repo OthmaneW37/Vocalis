@@ -41,6 +41,7 @@ class Vocalis(QObject):
         self.fenetre = FenetrePrincipale(self.reglages, self.historique,
                                          lambda: self.controleur.moteur)
         self._demande = 0
+        self._dictee_fenetre = False
         self._rechargement = QTimer(self)
         self._rechargement.setSingleShot(True)
         self._rechargement.timeout.connect(self._recharger_apres_installation)
@@ -53,7 +54,16 @@ class Vocalis(QObject):
         c.texte_pret.connect(self._sur_texte)
         c.info.connect(self.pastille.afficher_message)
         c.erreur.connect(lambda m: self.pastille.afficher_message(m, 4000))
-        self._touche_debut.connect(c.debut_dictee)
+        c.etat_change.connect(self.fenetre.direct.afficher_etat)
+        c.apercu.connect(self.fenetre.direct.texte.setPlainText)
+        c.apercu_erreur.connect(self.fenetre.direct.statut.setText)
+        c.erreur.connect(self.fenetre.direct.statut.setText)
+        c.info.connect(self.fenetre.direct.statut.setText)
+        c.texte_pret.connect(self.fenetre.direct.afficher_final)
+        self.fenetre.direct.demarrer.connect(self._demarrer_depuis_fenetre)
+        self.fenetre.direct.arreter.connect(self._terminer_depuis_fenetre)
+        self.fenetre.direct.annuler.connect(self._annuler_depuis_fenetre)
+        self._touche_debut.connect(self._demarrer_depuis_raccourci)
         self._touche_fin.connect(c.fin_dictee)
         self._moteur_pret.connect(self._sur_moteur_pret)
         self._moteur_echec.connect(self._sur_moteur_echec)
@@ -92,6 +102,12 @@ class Vocalis(QObject):
 
     def _sur_etat(self, etat: str) -> None:
         self.tray.setIcon(self.icone_ecoute if etat == ECOUTE else self.icone_repos)
+        if etat == REPOS:
+            QTimer.singleShot(0, self._fin_mode_fenetre)
+
+    def _fin_mode_fenetre(self):
+        if self.controleur.etat == REPOS:
+            self._dictee_fenetre = False
 
     # --- Raccourci -----------------------------------------------------------
 
@@ -160,7 +176,7 @@ class Vocalis(QObject):
     def _sur_texte(self, texte: str) -> None:
         journal.info("dictée (%s) : %d caractères", self.controleur.moteur.nom, len(texte))
         presse_papiers = self.app.clipboard()
-        if self.reglages.coller:
+        if self.reglages.coller and not self._dictee_fenetre:
             coller_texte(texte, presse_papiers)
         else:
             presse_papiers.setText(texte)
@@ -168,23 +184,50 @@ class Vocalis(QObject):
         if self.fenetre.isVisible():
             self.fenetre.historique.rafraichir()
 
+    def _demarrer_depuis_fenetre(self):
+        if self.controleur.etat == REPOS:
+            self._dictee_fenetre = True
+            self.controleur.debut_dictee()
+            if self.controleur.etat != ECOUTE:
+                self._dictee_fenetre = False
+
+    def _demarrer_depuis_raccourci(self):
+        if self.controleur.etat == REPOS:
+            self._dictee_fenetre = False
+        self.controleur.debut_dictee()
+
+    def _terminer_depuis_fenetre(self):
+        self.controleur.fin_dictee()
+        self._brancher_raccourci()
+
+    def _annuler_depuis_fenetre(self):
+        self._dictee_fenetre = False
+        self.controleur.annuler()
+        self._brancher_raccourci()
+
     def _sur_reglages(self, nouveaux: Reglages) -> None:
         anciens, self.reglages = self.reglages, nouveaux
         nouveaux.enregistrer()
         self.controleur.reglages = nouveaux
         self.controleur.enregistreur.peripherique = nouveaux.micro
-        self._brancher_raccourci()
+        if (nouveaux.raccourci, nouveaux.mode) != (anciens.raccourci, anciens.mode):
+            self._brancher_raccourci()
         if nouveaux.demarrage_auto != anciens.demarrage_auto:
             try:
                 demarrage.activer(nouveaux.demarrage_auto)
             except OSError as e:
                 self.pastille.afficher_message(f"Démarrage automatique impossible : {e}", 4000)
         if (nouveaux.moteur, nouveaux.modele_pro) != (anciens.moteur, anciens.modele_pro):
-            self._charger_moteur()
+            if self.controleur.etat == REPOS:
+                self._charger_moteur()
+            else:
+                self._rechargement.start(500)
         elif self.controleur.moteur is not None:
             self._statut(f"{self.controleur.moteur.nom} prêt · {self._consigne()}")
 
     def quitter(self) -> None:
+        self._rechargement.stop()
+        self.controleur.annuler()
         if self._ecouteur is not None:
             self._ecouteur.arreter()
         self.tray.hide()
