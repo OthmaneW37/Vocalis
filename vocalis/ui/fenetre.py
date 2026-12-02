@@ -22,6 +22,7 @@ from ..raccourci import analyser
 from .style import FEUILLE, icone
 from .editeur import EditeurTranscription
 from .corrections import OngletCorrections
+from .modeles import OngletModeles
 from ..texte import appliquer_corrections
 
 LANGUES = [("Français", "fr"), ("Anglais", "en"), ("Arabe", "ar"),
@@ -100,8 +101,8 @@ class OngletReglages(QWidget):
     def _maj_note(self) -> None:
         if self.moteur.currentData() == "maison" and not chemin_checkpoint().is_file():
             self.note_maison.setText(
-                "Le modèle maison n'est pas encore entraîné : Whisper sera utilisé "
-                "tant que le fichier modele_maison.pt n'existe pas.")
+                "Le modèle maison est absent : télécharge-le dans l'onglet Modèles. "
+                "Whisper sera utilisé tant que le fichier n'est pas installé.")
         else:
             self.note_maison.setText("")
         self._formulaire.setRowVisible(self.note_maison, bool(self.note_maison.text()))
@@ -311,6 +312,7 @@ class OngletFichier(QWidget):
 
 
 class FenetrePrincipale(QWidget):
+    modele_installe = Signal(str)
     def __init__(self, reglages: Reglages, historique, obtenir_moteur: Callable):
         super().__init__()
         self.setWindowTitle("Vocalis")
@@ -330,12 +332,16 @@ class FenetrePrincipale(QWidget):
         self.fichier = OngletFichier(obtenir_moteur, lambda: self._reglages.langue, lambda: self._reglages)
         self.corrections = OngletCorrections(reglages)
         self.corrections.enregistres.connect(self._sur_corrections)
+        self.modeles = OngletModeles()
+        self.modeles.modele_installe.connect(self.modele_installe.emit)
+        self.modeles.modele_installe.connect(lambda _: self.reglages._maj_note())
         self.reglages.enregistres.connect(self._garder)
         self.onglets = QTabWidget()
         self.onglets.addTab(self.historique, "Historique")
         self.onglets.addTab(self.fichier, "Fichier audio")
         self.onglets.addTab(self.reglages, "Réglages")
         self.onglets.addTab(self.corrections, 'Corrections')
+        self.onglets.addTab(self.modeles, 'Modèles')
 
         entete = QVBoxLayout()
         entete.setContentsMargins(20, 18, 20, 6)

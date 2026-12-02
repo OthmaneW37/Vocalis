@@ -11,9 +11,14 @@ from stt.resultat import Resultat
 class MoteurPro:
     def __init__(self, taille: str = "small"):
         from faster_whisper import WhisperModel
+        from ..modeles import chemin_disponible
 
         self.nom = f"Whisper {taille}"
         options = dict(device="cpu", compute_type="int8")
+        local = chemin_disponible(taille)
+        if local is not None:
+            self._modele = WhisperModel(str(local), local_files_only=True, **options)
+            return
         try:
             # Modèle déjà en cache : démarrage immédiat, sans accès réseau.
             self._modele = WhisperModel(taille, local_files_only=True, **options)

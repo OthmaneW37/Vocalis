@@ -9,7 +9,7 @@ from .pro import MoteurPro
 __all__ = ["Moteur", "MoteurPro", "MoteurMaison", "ModeleMaisonAbsent",
            "chemin_checkpoint", "creer_moteur"]
 
-AVERTISSEMENT_REPLI = ("Le modèle maison n'est pas encore entraîné : "
+AVERTISSEMENT_REPLI = ("Le fichier du modèle maison est absent : télécharge-le dans l'onglet Modèles ; "
                        "le moteur Whisper est utilisé à la place.")
 
 

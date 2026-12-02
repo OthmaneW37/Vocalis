@@ -4,14 +4,14 @@ import logging
 import sys
 import threading
 
-from PySide6.QtCore import QLockFile, QObject, Signal
+from PySide6.QtCore import QLockFile, QObject, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from . import demarrage
 from .chemins import dossier_donnees
 from .config import Reglages
-from .controleur import ECOUTE, Controleur
+from .controleur import ECOUTE, REPOS, Controleur
 from .historique import Historique
 from .micro import Enregistreur
 from .moteurs import creer_moteur
@@ -41,6 +41,9 @@ class Vocalis(QObject):
         self.fenetre = FenetrePrincipale(self.reglages, self.historique,
                                          lambda: self.controleur.moteur)
         self._demande = 0
+        self._rechargement = QTimer(self)
+        self._rechargement.setSingleShot(True)
+        self._rechargement.timeout.connect(self._recharger_apres_installation)
         self._ecouteur: EcouteurClavier | None = None
 
         c = self.controleur
@@ -55,6 +58,7 @@ class Vocalis(QObject):
         self._moteur_pret.connect(self._sur_moteur_pret)
         self._moteur_echec.connect(self._sur_moteur_echec)
         self.fenetre.reglages.enregistres.connect(self._sur_reglages)
+        self.fenetre.modele_installe.connect(self._sur_installation)
 
         self._creer_icone()
         self._brancher_raccourci()
@@ -141,6 +145,17 @@ class Vocalis(QObject):
         self.pastille.afficher_message("Le moteur n'a pas pu être chargé", 4000)
 
     # --- Événements ----------------------------------------------------------
+
+    def _sur_installation(self, cle):
+        attendu = 'maison' if self.reglages.moteur == 'maison' else self.reglages.modele_pro
+        if cle == attendu:
+            self._rechargement.start(500)
+
+    def _recharger_apres_installation(self):
+        if self.controleur.etat != REPOS:
+            self._rechargement.start(500)
+        else:
+            self._charger_moteur()
 
     def _sur_texte(self, texte: str) -> None:
         journal.info("dictée (%s) : %d caractères", self.controleur.moteur.nom, len(texte))

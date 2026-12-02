@@ -56,7 +56,7 @@ def test_reglages_refuse_un_raccourci_invalide(qapp):
 def test_note_quand_le_modele_maison_manque(qapp):
     from vocalis.ui.fenetre import OngletReglages
     onglet = OngletReglages(Reglages(moteur="maison"))
-    assert "pas encore entraîné" in onglet.note_maison.text()
+    assert "absent" in onglet.note_maison.text() and 'Modèles' in onglet.note_maison.text()
 
 
 def test_fenetre_historique(qapp):
