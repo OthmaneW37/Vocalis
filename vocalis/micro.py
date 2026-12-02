@@ -6,6 +6,7 @@ from typing import Callable
 import numpy as np
 
 from stt.audio_base import SR
+from .direct import DUREE_FENETRE_S, derniers_echantillons
 
 
 class MicroIndisponible(Exception):
@@ -69,6 +70,11 @@ class Enregistreur:
         if not blocs:
             return np.zeros(0, dtype=np.float32)
         return np.concatenate(blocs)
+
+    def instantane(self, secondes: float = DUREE_FENETRE_S) -> np.ndarray:
+        """Copie les dernières secondes sans arrêter le micro ni retirer de blocs."""
+        with self._verrou:
+            return derniers_echantillons(self._blocs, secondes)
 
     def _fermer(self) -> None:
         flux, self._flux = self._flux, None
