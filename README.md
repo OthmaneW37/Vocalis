@@ -66,7 +66,7 @@ Tout est écrit à la main avec les briques de base de PyTorch, sans poids pré-
 | `modele/tokenizer.py` | tokenizer BPE (sous-mots) |
 | `modele/features.py` | spectrogramme log-Mel, banc de filtres Mel recalculé à la main |
 | `modele/conformer.py` | encodeur Conformer (attention à positions relatives + convolutions) et tête CTC |
-| `modele/decodage.py` | décodage CTC glouton, WER et CER |
+| `modele/decodage.py` | décodage CTC (glouton et recherche en faisceau), WER et CER |
 | `modele/donnees.py` | jeu de données, lots par durée, SpecAugment |
 | `modele/preparer.py` | téléchargement des données d'entraînement |
 | `modele/entrainer.py` | boucle d'entraînement avec reprise |
@@ -85,6 +85,8 @@ Tout est écrit à la main avec les briques de base de PyTorch, sans poids pré-
 ```bash
 .venv\Scripts\python -m modele.evaluer --checkpoint entrainements/v1/meilleur.pt --manifeste donnees/test.tsv --comparer-whisper small
 ```
+
+Pour comparer avec un décodage CTC par faisceau (sans réentraîner le modèle), ajoute `--faisceau 5`.
 
 Les données sont Multilingual LibriSpeech français (livres audio lus, licence CC BY 4.0),
 téléchargées en flux : 100 h occupent environ 1,7 Go. Un entraînement interrompu se
