@@ -25,7 +25,7 @@ from .editeur import EditeurTranscription
 from .corrections import OngletCorrections
 from .modeles import OngletModeles
 from .direct import OngletDirect
-from ..texte import appliquer_corrections
+from ..texte import AIDE_COMMANDES, appliquer_corrections
 
 LANGUES = [("Français", "fr"), ("Anglais", "en"), ("Arabe", "ar"),
            ("Espagnol", "es"), ("Détection automatique", None)]
@@ -78,10 +78,7 @@ class OngletReglages(QWidget):
         self.apercu_fenetre.setSuffix(" s")
         self.apercu_fenetre.setValue(reglages.apercu_fenetre_s)
         self.apercu_direct.toggled.connect(self._maj_apercu)
-        self.commandes.setToolTip(
-            "point, virgule, nouvelle ligne, nouveau paragraphe, deux points, "
-            "point virgule, point d'interrogation, point d'exclamation. "
-            "Désactive cette option pour dicter ces mots littéralement.")
+        self.commandes.setToolTip(AIDE_COMMANDES)
         self.message = QLabel("")
         self.note_maison = QLabel("")
         self.note_maison.setObjectName("doux")
