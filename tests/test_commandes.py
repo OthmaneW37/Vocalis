@@ -15,6 +15,14 @@ from vocalis.texte import interpreter_commandes
     ("nouvelle ligne", "\n"),
     ("nouveau paragraphe", "\n\n"),
     ("Sa pointure augmente progressivement", "Sa pointure augmente progressivement"),
+    ("C'est un point important point", "C'est un point important."),
+    ("Au point de départ virgule le point fort reste clair point",
+     "Au point de départ, le point fort reste clair."),
+    ("Il manque une virgule dans la virgule flottante point",
+     "Il manque une virgule dans la virgule flottante."),
+    ("Écris mot point et littéralement nouvelle ligne point",
+     "Écris point et nouvelle ligne."),
+    ("Dis mot virgule puis virgule merci point", "Dis virgule puis, merci."),
     ("", ""),
 ])
 def test_commandes_et_frontieres(dictee, attendu):
