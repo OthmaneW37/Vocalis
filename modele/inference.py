@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from .conformer import ConfigModele, Conformer
-from .decodage import decoder_glouton
+from .decodage import decoder_faisceau, decoder_glouton
 from .features import HOP, SR, LogMel
 from .tokenizer import TokenizerBPE
 
@@ -82,9 +82,12 @@ def normaliser_volume(audio: np.ndarray) -> np.ndarray:
 
 
 class Transcripteur:
-    def __init__(self, checkpoint: Path):
+    def __init__(self, checkpoint: Path, largeur_faisceau: int = 1):
+        if largeur_faisceau < 1:
+            raise ValueError("La largeur du faisceau doit être >= 1.")
         self.modele, self.tokenizer, self.infos = charger_checkpoint(checkpoint)
         self.log_mel = LogMel()
+        self.largeur_faisceau = int(largeur_faisceau)
 
     @torch.no_grad()
     def transcrire(self, audio: np.ndarray) -> list[tuple[float, float, str]]:
@@ -96,7 +99,11 @@ class Transcripteur:
             tranche = normaliser_volume(np.ascontiguousarray(audio[debut:fin]))
             mel = self.log_mel(torch.from_numpy(tranche)[None])
             log_probas, longueurs = self.modele(mel, torch.tensor([mel.shape[2]]))
-            texte = decoder_glouton(log_probas, longueurs, self.tokenizer)[0]
+            if self.largeur_faisceau > 1:
+                texte = decoder_faisceau(log_probas, longueurs, self.tokenizer,
+                                         largeur=self.largeur_faisceau)[0]
+            else:
+                texte = decoder_glouton(log_probas, longueurs, self.tokenizer)[0]
             if texte:
                 segments.append((debut / SR, fin / SR, texte))
         return segments

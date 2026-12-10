@@ -12,15 +12,17 @@ from pathlib import Path
 import torch
 from torch.utils.data import DataLoader
 
-from .decodage import decoder_glouton, taux_erreur
+from .decodage import decoder_faisceau, decoder_glouton, taux_erreur
 from .donnees import EchantillonneurParDuree, JeuAudio, assembler, lire_manifeste
 from .inference import charger_checkpoint
 
 
 @torch.no_grad()
 def evaluer_modele(modele, tokenizer, exemples, appareil="cpu",
-                   secondes_par_lot: float = 120.0) -> dict:
-    """Décodage glouton de tous les exemples → {"wer", "cer", "n", "exemples"}."""
+                   secondes_par_lot: float = 120.0, largeur_faisceau: int = 1) -> dict:
+    """Décodage CTC (glouton si largeur_faisceau == 1, sinon faisceau) → {"wer", "cer", "n", "exemples"}."""
+    if largeur_faisceau < 1:
+        raise ValueError("La largeur du faisceau doit être >= 1.")
     etait_en_entrainement = modele.training
     modele.eval()
     echantillonneur = EchantillonneurParDuree([e.duree for e in exemples],
@@ -30,7 +32,11 @@ def evaluer_modele(modele, tokenizer, exemples, appareil="cpu",
     references, hypotheses = [], []
     for indices, (mels, longueurs, _, _) in zip(echantillonneur.lots, chargeur):
         log_probas, longueurs_sortie = modele(mels.to(appareil), longueurs.to(appareil))
-        hypotheses += decoder_glouton(log_probas.cpu(), longueurs_sortie.cpu(), tokenizer)
+        if largeur_faisceau > 1:
+            hypotheses += decoder_faisceau(log_probas.cpu(), longueurs_sortie.cpu(),
+                                           tokenizer, largeur=largeur_faisceau)
+        else:
+            hypotheses += decoder_glouton(log_probas.cpu(), longueurs_sortie.cpu(), tokenizer)
         references += [exemples[i].texte for i in indices]
     modele.train(etait_en_entrainement)
     return {"wer": taux_erreur(references, hypotheses, "mot"),
@@ -57,6 +63,8 @@ def main(arguments=None) -> dict:
     p.add_argument("--checkpoint", type=Path, required=True)
     p.add_argument("--manifeste", type=Path, required=True)
     p.add_argument("--limite", type=int, help="n'évaluer que les N premiers énoncés")
+    p.add_argument("--faisceau", type=int, default=1,
+                   help="largeur du beam search CTC (1 = décodage glouton)")
     p.add_argument("--comparer-whisper", metavar="TAILLE",
                    help="mesurer aussi Whisper (base, small…) sur les mêmes fichiers")
     a = p.parse_args(arguments)
@@ -64,9 +72,10 @@ def main(arguments=None) -> dict:
     exemples = lire_manifeste(a.manifeste)[: a.limite]
     modele, tokenizer, infos = charger_checkpoint(a.checkpoint)
     t0 = time.perf_counter()
-    maison = evaluer_modele(modele, tokenizer, exemples)
+    maison = evaluer_modele(modele, tokenizer, exemples, largeur_faisceau=a.faisceau)
     duree_audio = sum(e.duree for e in exemples)
     maison["facteur_temps_reel"] = (time.perf_counter() - t0) / max(duree_audio, 1e-9)
+    maison["faisceau"] = a.faisceau
     resultats = {"manifeste": str(a.manifeste), "heures": duree_audio / 3600,
                  "pas": infos.get("pas"), "parametres": modele.nb_parametres(),
                  "maison": maison}
