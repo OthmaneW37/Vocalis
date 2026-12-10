@@ -99,12 +99,12 @@ def telecharger(cle, progression=lambda *a: None, annulation=None):
             kwargs['disable'] = True
             super().__init__(*args, **kwargs)
             verifier_annulation()
-            progression(self.n, self.total or 0, self.unit)
+            progression(self.n, self.total or 0, getattr(self, 'unit', ''))
 
         def update(self, n=1):
             verifier_annulation()
             self.n += n
-            progression(self.n, self.total or 0, self.unit)
+            progression(self.n, self.total or 0, getattr(self, 'unit', ''))
 
     zone = dossier_donnees() / 'modeles' / 'telechargements'
     zone.mkdir(parents=True, exist_ok=True)
