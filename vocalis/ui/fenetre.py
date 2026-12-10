@@ -318,6 +318,7 @@ class OngletFichier(QWidget):
 
 class FenetrePrincipale(QWidget):
     modele_installe = Signal(str)
+    modele_supprime = Signal(str)
     def __init__(self, reglages: Reglages, historique, obtenir_moteur: Callable):
         super().__init__()
         self.setWindowTitle("Vocalis")
@@ -341,6 +342,8 @@ class FenetrePrincipale(QWidget):
         self.direct = OngletDirect(reglages.apercu_direct)
         self.modeles.modele_installe.connect(self.modele_installe.emit)
         self.modeles.modele_installe.connect(lambda _: self.reglages._maj_note())
+        self.modeles.modele_supprime.connect(self.modele_supprime.emit)
+        self.modeles.modele_supprime.connect(lambda _: self.reglages._maj_note())
         self.reglages.enregistres.connect(self._garder)
         self.onglets = QTabWidget()
         self.onglets.addTab(self.historique, "Historique")
