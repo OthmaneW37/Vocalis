@@ -89,3 +89,50 @@ def test_dictee_depuis_fenetre_copie_sans_collage_dans_vocalis(qapp, monkeypatch
         assert qapp.clipboard().text() == 'texte final' and not colles
     finally:
         vocalis.tray.hide()
+
+
+def test_reglages_apercu_intervalle_et_fenetre(qapp):
+    from vocalis.ui.direct import OngletDirect
+    from vocalis.ui.fenetre import OngletReglages
+
+    Reglages(apercu_direct=True, apercu_intervalle_s=4.5, apercu_fenetre_s=10.0).enregistrer()
+    recharge = Reglages.charger()
+    assert recharge.apercu_intervalle_s == 4.5 and recharge.apercu_fenetre_s == 10.0
+
+    invalides = Reglages(apercu_intervalle_s=0.1, apercu_fenetre_s=99.0)._valide()
+    assert invalides.apercu_intervalle_s == 2.5 and invalides.apercu_fenetre_s == 15.0
+    booleens = Reglages(apercu_intervalle_s=True, apercu_fenetre_s=False)._valide()
+    assert booleens.apercu_intervalle_s == 2.5 and booleens.apercu_fenetre_s == 15.0
+
+    onglet = OngletReglages(Reglages(apercu_direct=False))
+    assert not onglet.apercu_intervalle.isEnabled() and not onglet.apercu_fenetre.isEnabled()
+    onglet.apercu_direct.setChecked(True)
+    assert onglet.apercu_intervalle.isEnabled() and onglet.apercu_fenetre.isEnabled()
+    onglet.apercu_intervalle.setValue(4.0)
+    onglet.apercu_fenetre.setValue(20.0)
+    lu = onglet.lire()
+    assert lu.apercu_intervalle_s == 4.0 and lu.apercu_fenetre_s == 20.0
+
+    direct = OngletDirect(True, lu.apercu_intervalle_s, lu.apercu_fenetre_s)
+    assert '20 dernières secondes' in direct.note.text() and '4 secondes' in direct.note.text()
+
+
+def test_controleur_applique_intervalle_et_fenetre_configures(qapp):
+    signal = (.3 * np.sin(np.arange(32000, dtype=np.float32) / 12)).astype(np.float32)
+    fenetres = []
+    def instantane(secondes=15.0):
+        fenetres.append(secondes)
+        return signal[:16000]
+    micro = SimpleNamespace(sur_niveau=None, demarrer=lambda: None,
+                            arreter=lambda: signal, instantane=instantane)
+    moteur = SimpleNamespace(nom='Test', transcrire=lambda *a: Resultat('aperçu', langue='fr'))
+    reglages = Reglages(apercu_direct=True, apercu_intervalle_s=4.5, apercu_fenetre_s=8.0)
+    c = Controleur(moteur, micro, Historique(), reglages)
+    apercus = []
+    c.apercu.connect(apercus.append)
+    c.debut_dictee()
+    assert c._direct_timer.interval() == 4500
+    c.actualiser_apercu()
+    attendre(lambda: 'aperçu' in apercus)
+    assert fenetres == [8.0]
+    c.annuler()
