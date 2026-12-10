@@ -8,7 +8,7 @@ from typing import Callable
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QPushButton,
                                QTabWidget, QVBoxLayout, QWidget)
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout,
 from stt.resultat import vers_srt
 
 from ..config import MODELES_PRO, Reglages
+from ..direct import FENETRE_MAX_S, FENETRE_MIN_S, INTERVALLE_MAX_S, INTERVALLE_MIN_S
 from ..micro import lister_micros
 from ..moteurs import chemin_checkpoint
 from ..raccourci import analyser
@@ -64,6 +65,19 @@ class OngletReglages(QWidget):
         self.commandes.setChecked(reglages.commandes_vocales)
         self.apercu_direct = QCheckBox('Aperçu pendant la dictée (consomme davantage de CPU)')
         self.apercu_direct.setChecked(reglages.apercu_direct)
+        self.apercu_intervalle = QDoubleSpinBox()
+        self.apercu_intervalle.setRange(INTERVALLE_MIN_S, INTERVALLE_MAX_S)
+        self.apercu_intervalle.setSingleStep(0.5)
+        self.apercu_intervalle.setDecimals(1)
+        self.apercu_intervalle.setSuffix(" s")
+        self.apercu_intervalle.setValue(reglages.apercu_intervalle_s)
+        self.apercu_fenetre = QDoubleSpinBox()
+        self.apercu_fenetre.setRange(FENETRE_MIN_S, FENETRE_MAX_S)
+        self.apercu_fenetre.setSingleStep(1.0)
+        self.apercu_fenetre.setDecimals(0)
+        self.apercu_fenetre.setSuffix(" s")
+        self.apercu_fenetre.setValue(reglages.apercu_fenetre_s)
+        self.apercu_direct.toggled.connect(self._maj_apercu)
         self.commandes.setToolTip(
             "point, virgule, nouvelle ligne, nouveau paragraphe, deux points, "
             "point virgule, point d'interrogation, point d'exclamation. "
@@ -86,6 +100,8 @@ class OngletReglages(QWidget):
         formulaire.addRow("", self.coller)
         formulaire.addRow("", self.commandes)
         formulaire.addRow("", self.apercu_direct)
+        formulaire.addRow("Intervalle d'aperçu", self.apercu_intervalle)
+        formulaire.addRow("Fenêtre d'aperçu", self.apercu_fenetre)
         formulaire.addRow("", self.demarrage)
 
         bouton = QPushButton("Enregistrer")
@@ -101,6 +117,12 @@ class OngletReglages(QWidget):
         page.addStretch(1)
         page.addLayout(bas)
         self._maj_note()
+        self._maj_apercu()
+
+    def _maj_apercu(self) -> None:
+        actif = self.apercu_direct.isChecked()
+        self.apercu_intervalle.setEnabled(actif)
+        self.apercu_fenetre.setEnabled(actif)
 
     def _maj_note(self) -> None:
         if self.moteur.currentData() == "maison" and not chemin_checkpoint().is_file():
@@ -122,6 +144,8 @@ class OngletReglages(QWidget):
                        coller=self.coller.isChecked(),
                        commandes_vocales=self.commandes.isChecked(),
                        apercu_direct=self.apercu_direct.isChecked(),
+                       apercu_intervalle_s=round(self.apercu_intervalle.value(), 1),
+                       apercu_fenetre_s=float(round(self.apercu_fenetre.value())),
                        demarrage_auto=self.demarrage.isChecked())
 
     def valider(self) -> None:
@@ -339,7 +363,8 @@ class FenetrePrincipale(QWidget):
         self.corrections = OngletCorrections(reglages)
         self.corrections.enregistres.connect(self._sur_corrections)
         self.modeles = OngletModeles()
-        self.direct = OngletDirect(reglages.apercu_direct)
+        self.direct = OngletDirect(reglages.apercu_direct, reglages.apercu_intervalle_s,
+                                   reglages.apercu_fenetre_s)
         self.modeles.modele_installe.connect(self.modele_installe.emit)
         self.modeles.modele_installe.connect(lambda _: self.reglages._maj_note())
         self.modeles.modele_supprime.connect(self.modele_supprime.emit)
@@ -365,7 +390,8 @@ class FenetrePrincipale(QWidget):
     def _garder(self, reglages: Reglages) -> None:
         self._reglages = reglages
         self.reglages._base = reglages
-        self.direct.regler(reglages.apercu_direct)
+        self.direct.regler(reglages.apercu_direct, reglages.apercu_intervalle_s,
+                           reglages.apercu_fenetre_s)
 
     def _sur_corrections(self, corrections, actif):
         self.reglages.enregistres.emit(replace(self._reglages, corrections=corrections,

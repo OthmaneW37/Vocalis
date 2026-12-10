@@ -2,13 +2,20 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
+from ..direct import DUREE_FENETRE_S, INTERVALLE_DEFAUT_S
+
+
+def _formater_secondes(valeur: float) -> str:
+    texte = f'{valeur:.1f}'.rstrip('0').rstrip('.')
+    return texte.replace('.', ',')
+
 
 class OngletDirect(QWidget):
     demarrer = Signal()
     arreter = Signal()
     annuler = Signal()
 
-    def __init__(self, actif):
+    def __init__(self, actif, intervalle_s=INTERVALLE_DEFAUT_S, fenetre_s=DUREE_FENETRE_S):
         super().__init__()
         self.note = QLabel()
         self.note.setWordWrap(True)
@@ -30,13 +37,15 @@ class OngletDirect(QWidget):
         disposition.addWidget(self.statut)
         disposition.addWidget(self.texte, 1)
         disposition.addLayout(boutons)
-        self.regler(actif)
+        self.regler(actif, intervalle_s, fenetre_s)
         self.afficher_etat('repos')
 
-    def regler(self, actif):
-        self.note.setText('Aperçu activé : les 15 dernières secondes sont réévaluées environ toutes les 2,5 secondes. '
-                          'Seule la transcription finale est enregistrée et collée.' if actif else
-                          'Active « Aperçu pendant la dictée » dans Réglages pour voir le texte avant l’arrêt.')
+    def regler(self, actif, intervalle_s=INTERVALLE_DEFAUT_S, fenetre_s=DUREE_FENETRE_S):
+        self.note.setText(
+            f'Aperçu activé : les {_formater_secondes(fenetre_s)} dernières secondes sont réévaluées '
+            f'environ toutes les {_formater_secondes(intervalle_s)} secondes. '
+            'Seule la transcription finale est enregistrée et collée.' if actif else
+            'Active « Aperçu pendant la dictée » dans Réglages pour voir le texte avant l’arrêt.')
 
     def afficher_etat(self, etat):
         self.b_debut.setEnabled(etat == 'repos')
