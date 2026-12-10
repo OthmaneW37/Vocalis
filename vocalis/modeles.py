@@ -16,10 +16,40 @@ CATALOGUE = {
 FICHIERS_REQUIS = ('config.json', 'model.bin', 'tokenizer.json')
 
 
+class TelechargementAnnule(Exception):
+    """Levée lorsqu'un téléchargement de modèle est annulé par l'utilisateur."""
+
+
 def dossier_pro(taille):
     if taille not in CATALOGUE or taille == 'maison':
         raise ValueError('Modèle Whisper inconnu.')
     return dossier_donnees() / 'modeles' / ('whisper-' + taille)
+
+
+def chemin_supprimable(cle):
+    """Retourne le chemin géré par Vocalis pouvant être supprimé, ou None."""
+    if cle not in CATALOGUE:
+        raise ValueError('Modèle inconnu.')
+    if cle == 'maison':
+        fichier = dossier_donnees() / 'modele_maison.pt'
+        return fichier if fichier.is_file() else None
+    dossier = dossier_pro(cle)
+    return dossier if dossier.is_dir() else None
+
+
+def supprimer(cle) -> bool:
+    """Supprime un modèle stocké dans le dossier de données de Vocalis."""
+    cible = chemin_supprimable(cle)
+    if cible is None:
+        return False
+    racine = dossier_donnees().resolve()
+    if not cible.resolve().is_relative_to(racine):
+        raise ValueError('Chemin de modèle inattendu.')
+    if cible.is_file():
+        cible.unlink()
+    else:
+        shutil.rmtree(cible)
+    return True
 
 
 def chemin_disponible(cle):
@@ -49,12 +79,18 @@ def taille_locale(chemin):
     return chemin.stat().st_size if chemin.is_file() else sum(p.stat().st_size for p in chemin.rglob('*') if p.is_file())
 
 
-def telecharger(cle, progression=lambda *a: None):
+def telecharger(cle, progression=lambda *a: None, annulation=None):
     if cle not in CATALOGUE:
         raise ValueError('Modèle inconnu.')
     present = chemin_disponible(cle)
     if present:
         return present
+
+    def verifier_annulation():
+        if annulation is not None and annulation.is_set():
+            raise TelechargementAnnule('Téléchargement annulé.')
+
+    verifier_annulation()
     from huggingface_hub import hf_hub_download, snapshot_download
     from tqdm.auto import tqdm
 
@@ -62,9 +98,11 @@ def telecharger(cle, progression=lambda *a: None):
         def __init__(self, *args, **kwargs):
             kwargs['disable'] = True
             super().__init__(*args, **kwargs)
+            verifier_annulation()
             progression(self.n, self.total or 0, self.unit)
 
         def update(self, n=1):
+            verifier_annulation()
             self.n += n
             progression(self.n, self.total or 0, self.unit)
 
@@ -75,6 +113,7 @@ def telecharger(cle, progression=lambda *a: None):
         repo = CATALOGUE[cle][1]
         if cle == 'maison':
             fichier = Path(hf_hub_download(repo, 'modele_maison.pt', local_dir=temporaire, tqdm_class=Barre))
+            verifier_annulation()
             if not fichier.is_file() or not fichier.stat().st_size:
                 raise ValueError('Le téléchargement du modèle maison est vide.')
             destination = dossier_donnees() / 'modele_maison.pt'
@@ -82,6 +121,7 @@ def telecharger(cle, progression=lambda *a: None):
         else:
             snapshot_download(repo, local_dir=temporaire, tqdm_class=Barre,
                               allow_patterns=[*FICHIERS_REQUIS, 'preprocessor_config.json', 'vocabulary.*'])
+            verifier_annulation()
             if not all((temporaire / f).is_file() and (temporaire / f).stat().st_size for f in FICHIERS_REQUIS):
                 raise ValueError('Le téléchargement est incomplet ; le modèle n’a pas été activé.')
             destination = dossier_pro(cle)
