@@ -82,6 +82,7 @@ class Controleur(QObject):
         self.apercu.emit('')
         self._passer(ECOUTE)
         if self.reglages.apercu_direct and hasattr(self.enregistreur, 'instantane'):
+            self._direct_timer.setInterval(int(round(self.reglages.apercu_intervalle_s * 1000)))
             self._direct_timer.start()
 
     def fin_dictee(self) -> None:
@@ -143,7 +144,10 @@ class Controleur(QObject):
             return
         if not hasattr(self.enregistreur, 'instantane'):
             return
-        audio = self.enregistreur.instantane()
+        try:
+            audio = self.enregistreur.instantane(self.reglages.apercu_fenetre_s)
+        except TypeError:
+            audio = self.enregistreur.instantane()
         if len(audio) < int(.6 * SR):
             return
         voix = rogner_silences(audio)

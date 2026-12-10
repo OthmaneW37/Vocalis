@@ -1,9 +1,12 @@
 """Réglages de l'app, enregistrés en JSON dans le dossier de données."""
 
 import json
+import math
 from dataclasses import asdict, dataclass, field, fields
 
 from .chemins import dossier_donnees
+from .direct import (DUREE_FENETRE_S, FENETRE_MAX_S, FENETRE_MIN_S,
+                     INTERVALLE_DEFAUT_S, INTERVALLE_MAX_S, INTERVALLE_MIN_S)
 
 MODES = ("maintenir", "basculer")
 MOTEURS = ("pro", "maison")
@@ -24,6 +27,8 @@ class Reglages:
     corrections: dict[str, str] = field(default_factory=dict)
     corrections_actives: bool = True
     apercu_direct: bool = False
+    apercu_intervalle_s: float = INTERVALLE_DEFAUT_S
+    apercu_fenetre_s: float = DUREE_FENETRE_S
 
     @staticmethod
     def chemin():
@@ -69,6 +74,20 @@ class Reglages:
             self.corrections_actives = True
         if not isinstance(self.apercu_direct, bool):
             self.apercu_direct = False
+        if (isinstance(self.apercu_intervalle_s, bool)
+                or not isinstance(self.apercu_intervalle_s, (int, float))
+                or not math.isfinite(self.apercu_intervalle_s)
+                or not (INTERVALLE_MIN_S <= self.apercu_intervalle_s <= INTERVALLE_MAX_S)):
+            self.apercu_intervalle_s = defaut.apercu_intervalle_s
+        else:
+            self.apercu_intervalle_s = float(self.apercu_intervalle_s)
+        if (isinstance(self.apercu_fenetre_s, bool)
+                or not isinstance(self.apercu_fenetre_s, (int, float))
+                or not math.isfinite(self.apercu_fenetre_s)
+                or not (FENETRE_MIN_S <= self.apercu_fenetre_s <= FENETRE_MAX_S)):
+            self.apercu_fenetre_s = defaut.apercu_fenetre_s
+        else:
+            self.apercu_fenetre_s = float(self.apercu_fenetre_s)
         return self
 
     def enregistrer(self) -> None:

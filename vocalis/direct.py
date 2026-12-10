@@ -4,6 +4,11 @@ from stt.audio_base import SR
 
 DUREE_FENETRE_S = 15.0
 INTERVALLE_MS = 2500
+INTERVALLE_DEFAUT_S = INTERVALLE_MS / 1000
+INTERVALLE_MIN_S = 1.0
+INTERVALLE_MAX_S = 10.0
+FENETRE_MIN_S = 5.0
+FENETRE_MAX_S = 30.0
 
 
 def derniers_echantillons(blocs, secondes=DUREE_FENETRE_S, sr=SR):
