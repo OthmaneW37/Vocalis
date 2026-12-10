@@ -14,6 +14,24 @@ COMMANDES = {
     "point": ".",
 }
 
+_CONTEXTE_NOMINAL = {
+    "point": frozenset({
+        "un", "le", "ce", "du", "au", "mon", "ton", "son", "notre", "votre", "leur",
+        "chaque", "quel", "aucun", "premier", "dernier", "bon", "mauvais", "gros",
+        "petit", "grand",
+    }),
+    "virgule": frozenset({
+        "une", "la", "cette", "ma", "ta", "sa", "chaque", "quelle", "aucune",
+    }),
+}
+
+AIDE_COMMANDES = (
+    "point, virgule, nouvelle ligne, nouveau paragraphe, deux points, "
+    "point virgule, point d'interrogation, point d'exclamation. "
+    "Les tournures courantes comme « un point » ou « une virgule » restent "
+    "inchangées ; dis « mot … » ou « littéralement … » pour forcer un mot."
+)
+
 
 def _motif_commande(commande: str) -> str:
     if commande == "point virgule":
@@ -23,24 +41,39 @@ def _motif_commande(commande: str) -> str:
 
 
 _COMMANDES_RE = re.compile(
-    r"(?P<avant>[.,;:!?][ \t]*)?(?<!\w)(?P<commande>"
-    + "|".join(_motif_commande(c) for c in COMMANDES) + r")(?!\w)[.,;:!?]?",
+    r"(?P<avant>[.,;:!?][ \t]*)?"
+    r"(?:(?<!\w)(?P<echappe>mot|littéralement)[ \t]+)?"
+    r"(?<!\w)(?P<commande>"
+    + "|".join(_motif_commande(c) for c in COMMANDES) + r")(?!\w)"
+    r"(?P<apres>[.,;:!?])?",
     re.IGNORECASE,
 )
+
+
+def _mot_precedent(texte: str, debut: int) -> str:
+    m = re.search(r"(\w+)[ \t]+$", texte[:debut])
+    return m.group(1).casefold() if m else ""
 
 
 def interpreter_commandes(texte: str) -> str:
     """Interprète des mots entiers, y compris les signes ajoutés par Whisper.
 
-    Ce traitement est volontairement activable : lorsque le mode est actif,
-    les mots « point » et « virgule » sont considérés comme des commandes.
-    Une commande seule peut produire un retour à la ligne sans aucun autre texte.
+    Évite les faux déclenchements courants (« un point », « une virgule »…) et
+    permet de dicter une commande littéralement avec « mot <commande> » ou
+    « littéralement <commande> ».
     """
     def remplacer(correspondance):
-        commande = correspondance.group("commande").lower().replace("’", "'").replace("-", " ")
-        commande = re.sub(r"[ \t]+", " ", commande)
-        signe = COMMANDES[commande]
         avant = correspondance.group("avant") or ""
+        apres = correspondance.group("apres") or ""
+        brut = correspondance.group("commande")
+        if correspondance.group("echappe"):
+            return avant + brut + apres
+        commande = brut.lower().replace("’", "'").replace("-", " ")
+        commande = re.sub(r"[ \t]+", " ", commande)
+        if not avant and commande in _CONTEXTE_NOMINAL:
+            if _mot_precedent(texte, correspondance.start()) in _CONTEXTE_NOMINAL[commande]:
+                return brut + apres
+        signe = COMMANDES[commande]
         return signe if avant.strip() == signe else avant + signe
 
     texte = _COMMANDES_RE.sub(remplacer, texte)
