@@ -44,6 +44,19 @@ notification ; un clic ouvre la fenêtre.
 Les réglages et l'historique sont dans `%APPDATA%\Vocalis`. Le presse-papiers est
 restauré après chaque collage.
 
+### Fonctions de dictée et de correction
+
+- [Commandes vocales](docs/commandes_vocales.md) : ponctuation, nouvelle ligne et paragraphe, activables dans les réglages.
+- [Éditeur de correction](docs/editeur_correction.md) : modifier les segments avant copie ou export SRT, en conservant les horaires.
+- [Corrections personnalisées](docs/corrections_personnalisees.md) : dictionnaire local de remplacements pour la dictée et les fichiers.
+- [Gestion des modèles](docs/gestion_modeles.md) : état, taille locale et téléchargement en arrière-plan depuis l'application.
+- [Aperçu pendant la dictée](docs/dictee_directe.md) : texte provisoire actualisé périodiquement, transcription finale à l'arrêt et annulation.
+
+Ces fonctions sont disponibles dans l'application Windows (`python -m vocalis`).
+L'aperçu est réévalué toutes les 2,5 secondes sur les 15 dernières secondes d'audio ;
+il demande davantage de CPU et peut attendre plus longtemps sur une machine lente.
+Les résultats de comparaison Gradio restent les transcriptions brutes des moteurs.
+
 ## Le modèle maison
 
 Tout est écrit à la main avec les briques de base de PyTorch, sans poids pré-entraînés :
