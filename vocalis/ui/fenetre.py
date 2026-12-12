@@ -17,6 +17,7 @@ from stt.resultat import vers_srt
 
 from ..config import MODELES_PRO, Reglages
 from ..direct import FENETRE_MAX_S, FENETRE_MIN_S, INTERVALLE_MAX_S, INTERVALLE_MIN_S
+from ..historique import exporter_csv, exporter_texte
 from ..micro import lister_micros
 from ..moteurs import chemin_checkpoint
 from ..raccourci import analyser
@@ -164,6 +165,11 @@ class OngletHistorique(QWidget):
     def __init__(self, historique):
         super().__init__()
         self.historique = historique
+        self._entrees = []
+        self.recherche = QLineEdit()
+        self.recherche.setPlaceholderText("Rechercher dans l'historique…")
+        self.recherche.setClearButtonEnabled(True)
+        self.recherche.textChanged.connect(self.rafraichir)
         self.liste = QListWidget()
         self.liste.setWordWrap(True)
         self.liste.itemDoubleClicked.connect(lambda _: self.copier())
@@ -173,18 +179,22 @@ class OngletHistorique(QWidget):
 
         self.b_copier = QPushButton("Copier")
         self.b_supprimer = QPushButton("Supprimer")
+        self.b_exporter = QPushButton("Exporter…")
         self.b_vider = QPushButton("Tout effacer")
         self.b_copier.clicked.connect(self.copier)
         self.b_supprimer.clicked.connect(self.supprimer)
+        self.b_exporter.clicked.connect(self.exporter)
         self.b_vider.clicked.connect(self.vider)
         boutons = QHBoxLayout()
         boutons.addWidget(self.b_copier)
         boutons.addWidget(self.b_supprimer)
+        boutons.addWidget(self.b_exporter)
         boutons.addStretch(1)
         boutons.addWidget(self.b_vider)
 
         page = QVBoxLayout(self)
         page.setContentsMargins(20, 20, 20, 20)
+        page.addWidget(self.recherche)
         page.addWidget(self.liste, 1)
         page.addWidget(self.vide, 1)
         page.addLayout(boutons)
@@ -192,7 +202,9 @@ class OngletHistorique(QWidget):
 
     def rafraichir(self) -> None:
         self.liste.clear()
-        entrees = self.historique.lister()
+        filtre = self.recherche.text().strip()
+        entrees = self.historique.lister(recherche=filtre)
+        self._entrees = entrees
         for e in entrees:
             try:
                 date = datetime.fromisoformat(e.date).strftime("%d/%m %H:%M")
@@ -201,10 +213,14 @@ class OngletHistorique(QWidget):
             item = QListWidgetItem(f"{e.texte}\n{date} · {e.moteur} · {e.duree_audio:.1f} s")
             item.setData(Qt.ItemDataRole.UserRole, (e.id, e.texte))
             self.liste.addItem(item)
+        self.vide.setText(
+            "Aucune dictée ne correspond à ta recherche." if filtre and not entrees
+            else "Aucune dictée pour l'instant.\nTes transcriptions apparaîtront ici.")
         self.liste.setVisible(bool(entrees))
         self.vide.setVisible(not entrees)
-        for bouton in (self.b_copier, self.b_supprimer, self.b_vider):
+        for bouton in (self.b_copier, self.b_supprimer, self.b_exporter):
             bouton.setEnabled(bool(entrees))
+        self.b_vider.setEnabled(bool(entrees or (filtre and self.historique.lister(limite=1))))
         if entrees:
             self.liste.setCurrentRow(0)
 
@@ -220,6 +236,25 @@ class OngletHistorique(QWidget):
         if (choix := self._selection()):
             self.historique.supprimer(choix[0])
             self.rafraichir()
+
+    def exporter_vers(self, chemin: Path) -> bool:
+        if not self._entrees:
+            return False
+        chemin = Path(chemin)
+        if chemin.suffix.lower() == ".csv":
+            chemin.write_text(exporter_csv(self._entrees), encoding="utf-8-sig")
+        else:
+            chemin.write_text(exporter_texte(self._entrees), encoding="utf-8")
+        return True
+
+    def exporter(self) -> None:
+        if not self._entrees:
+            return
+        chemin, _ = QFileDialog.getSaveFileName(
+            self, "Exporter l'historique", "historique_vocalis.txt",
+            "Texte (*.txt);;CSV (*.csv)")
+        if chemin:
+            self.exporter_vers(Path(chemin))
 
     def vider(self) -> None:
         self.historique.vider()
