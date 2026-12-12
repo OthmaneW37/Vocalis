@@ -58,3 +58,37 @@ def test_faisceau_longueurs_variables_sequence_vide_et_validation():
     assert decoder_faisceau_un(np.zeros((0, 3)), largeur=3) == []
     with pytest.raises(ValueError):
         decoder_faisceau_un(lot[0], largeur=0)
+
+
+def test_modele_langue_bpe_departage_les_homophones_acoustiques():
+    pytest.importorskip("torch")
+    from modele.langue import ModeleLangueBPE
+    from modele.tokenizer import TokenizerBPE
+
+    corpus = ["le modèle transforme ma voix"] * 30 + ["elle écoute ma voix"] * 20
+    # Vocabulaire caractère/sous-mot court pour que « voix » et « voir » aient la même longueur
+    tok = TokenizerBPE.entrainer(corpus, taille_vocab=48)
+    lm = ModeleLangueBPE.entrainer(corpus, tok, min_3gram=1, min_4gram=1)
+    recharge = ModeleLangueBPE.depuis_dict(lm.vers_dict())
+
+    cible = tok.encoder("ma voix")
+    intrus = tok.encoder("ma voir")
+    assert len(cible) == len(intrus) and cible != intrus
+
+    # À la dernière position (« x » contre « r »), l'acoustique penche légèrement vers « r »,
+    # mais le modèle 4-grammes sait qu'après « ma voi » vient « x ».
+    nb_trames = len(cible)
+    matrice = np.full((nb_trames, tok.taille), -9.0, dtype=np.float64)
+    for t, (id_cible, id_intrus) in enumerate(zip(cible, intrus)):
+        if id_cible == id_intrus:
+            matrice[t, id_cible] = -0.1
+        else:
+            matrice[t, id_intrus] = -0.55
+            matrice[t, id_cible] = -0.75
+    matrice -= np.log(np.exp(matrice).sum(axis=-1, keepdims=True))
+
+    sans_lm = decoder_faisceau(matrice[None], [nb_trames], tok, largeur=6)
+    avec_lm = decoder_faisceau(matrice[None], [nb_trames], tok, largeur=6,
+                               modele_langue=recharge, poids_lm=0.5)
+    assert sans_lm == ["ma voir"]
+    assert avec_lm == ["ma voix"]

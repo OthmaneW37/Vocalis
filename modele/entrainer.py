@@ -7,11 +7,13 @@ Reprise après interruption : relancer la même commande avec --reprendre.
 
 import argparse
 import csv
+import math
 import time
 from pathlib import Path
 
 import torch
 import torch.nn.functional as F
+from torch import nn
 from torch.utils.data import DataLoader
 
 from .conformer import ConfigModele, Conformer
@@ -38,10 +40,39 @@ def choisir_appareil(demande: str | None = None):
         return torch.device("cpu")
 
 
-def taux_apprentissage(pas: int, crete: float, montee: int) -> float:
-    """Montée linéaire pendant `montee` pas, puis décroissance en 1/√pas."""
+def taux_apprentissage(pas: int, crete: float, montee: int,
+                       pas_max: int | None = None, cosinus: bool = False) -> float:
+    """Montée linéaire pendant `montee` pas, puis décroissance en 1/√pas (ou cosinus)."""
     pas = max(pas, 1)
-    return crete * min(pas / montee, (montee / pas) ** 0.5)
+    if pas <= montee:
+        return crete * (pas / max(1, montee))
+    if cosinus and pas_max is not None and pas_max > montee:
+        progres = min(1.0, (pas - montee) / (pas_max - montee))
+        plancher = 0.12 * crete
+        return plancher + 0.5 * (crete - plancher) * (1.0 + math.cos(math.pi * progres))
+    return crete * ((montee / pas) ** 0.5)
+
+
+def _figer_norme_lot(modele: nn.Module) -> None:
+    """Fige les statistiques glissantes des couches BatchNorm pendant une adaptation."""
+    for module in modele.modules():
+        if isinstance(module, (nn.BatchNorm1d, nn.BatchNorm2d)):
+            module.eval()
+
+
+def moyenner_etats(etats: list[dict]) -> dict:
+    """Moyenne arithmétique des poids de plusieurs checkpoints (recette Conformer)."""
+    if not etats:
+        raise ValueError("Aucun état de poids à moyenner.")
+    moyenne = {}
+    n = len(etats)
+    for cle, ref in etats[0].items():
+        if ref.is_floating_point():
+            somme = sum(e[cle].detach().cpu().float() for e in etats)
+            moyenne[cle] = (somme / n).to(ref.dtype)
+        else:
+            moyenne[cle] = etats[-1][cle].detach().cpu()
+    return moyenne
 
 
 def perte_ctc(log_probas, longueurs, cibles, longueurs_cibles) -> torch.Tensor:
@@ -61,6 +92,10 @@ def entrainer(donnees, sortie, taille: str = "moyen", epoques: int = 60,
               config: ConfigModele | None = None, augmenter: bool = True,
               debut_augmentation: int = 0, poids_intermediaire: float = 0.3,
               amorce_enonces: int = 0, amorce_pas: int = 0, depart=None,
+              geler_norme_lot: bool = False, decroissance_cosinus: bool = False,
+              facteur_lr_haut: float = 1.0,
+              options_augmentation: dict | None = None, garder_meilleurs: int = 1,
+              infos_supplementaires: dict | None = None,
               journal=print) -> dict:
     donnees, sortie = Path(donnees), Path(sortie)
     sortie.mkdir(parents=True, exist_ok=True)
@@ -81,7 +116,8 @@ def entrainer(donnees, sortie, taille: str = "moyen", epoques: int = 60,
     if depart is not None:
         # Poursuite d'entraînement (adaptation) : on repart des poids d'un modèle existant,
         # avec sa configuration et son vocabulaire.
-        sauvegarde = torch.load(str(depart), map_location="cpu", weights_only=True)
+        sauvegarde = (depart if isinstance(depart, dict)
+                      else torch.load(str(depart), map_location="cpu", weights_only=True))
         config = ConfigModele(**sauvegarde["config"])
         tokenizer = TokenizerBPE(sauvegarde["fusions"])
         tokenizer.enregistrer(chemin_vocab)
@@ -92,17 +128,34 @@ def entrainer(donnees, sortie, taille: str = "moyen", epoques: int = 60,
     if poids_depart is not None:
         modele.load_state_dict(poids_depart)
     modele = modele.to(appareil)
-    optimiseur = torch.optim.AdamW(modele.parameters(), lr=lr, betas=(0.9, 0.98),
-                                   weight_decay=1e-2)
-    augmentation = SpecAugment()
-    etat = {"pas": 0, "epoque": 0, "meilleur_wer": float("inf")}
+    if facteur_lr_haut != 1.0 and len(modele.blocs) >= 2:
+        milieu_blocs = len(modele.blocs) // 2
+        params_bas = [
+            *modele.entree.parameters(),
+            *(p for b in modele.blocs[:milieu_blocs] for p in b.parameters()),
+        ]
+        params_haut = [
+            *(p for b in modele.blocs[milieu_blocs:] for p in b.parameters()),
+            *modele.tete.parameters(),
+        ]
+        groupes = [
+            {"params": params_bas, "lr": lr, "echelle_lr": 1.0},
+            {"params": params_haut, "lr": lr * facteur_lr_haut, "echelle_lr": facteur_lr_haut},
+        ]
+    else:
+        groupes = [{"params": list(modele.parameters()), "lr": lr, "echelle_lr": 1.0}]
+    optimiseur = torch.optim.AdamW(groupes, lr=lr, betas=(0.9, 0.98), weight_decay=1e-2)
+    augmentation = SpecAugment(**(options_augmentation or {}))
+    etat = {"pas": 0, "epoque": 0, "meilleur_wer": float("inf"), "meilleur_cer": float("inf")}
+    meilleurs_etats: list[tuple[tuple[float, float, float], dict]] = []
+    extra = dict(infos_supplementaires or {})
 
     dernier = sortie / "dernier.pt"
     if reprendre and dernier.exists():
         sauvegarde = torch.load(str(dernier), map_location="cpu", weights_only=True)
         modele.load_state_dict(sauvegarde["poids"])
         optimiseur.load_state_dict(sauvegarde["optimiseur"])
-        etat = {c: sauvegarde[c] for c in etat}
+        etat = {c: sauvegarde.get(c, etat[c]) for c in etat}
         journal(f"Reprise au pas {etat['pas']} (époque {etat['epoque']})")
 
     heures = sum(e.duree for e in exemples) / 3600
@@ -115,12 +168,17 @@ def entrainer(donnees, sortie, taille: str = "moyen", epoques: int = 60,
     if not chemin_journal.exists():
         chemin_journal.write_text("pas,epoque,perte,lr,wer_dev,cer_dev\n", encoding="utf-8")
 
-    def sauver(chemin):
-        sauver_checkpoint(chemin, modele, tokenizer, optimiseur=optimiseur.state_dict(), **etat)
+    def sauver(chemin, avec_optimiseur: bool = True):
+        options_sauvegarde = {**etat, **extra}
+        if avec_optimiseur:
+            options_sauvegarde["optimiseur"] = optimiseur.state_dict()
+        sauver_checkpoint(chemin, modele, tokenizer, **options_sauvegarde)
 
     def evaluer_et_sauver(perte_moyenne):
         mesures = evaluer_modele(modele, tokenizer, dev, appareil) if dev else {
             "wer": float("nan"), "cer": float("nan")}
+        if geler_norme_lot:
+            _figer_norme_lot(modele)
         with chemin_journal.open("a", encoding="utf-8", newline="") as f:
             csv.writer(f).writerow([etat["pas"], etat["epoque"], f"{perte_moyenne:.4f}",
                                     f"{optimiseur.param_groups[0]['lr']:.2e}",
@@ -128,9 +186,17 @@ def entrainer(donnees, sortie, taille: str = "moyen", epoques: int = 60,
         journal(f"pas {etat['pas']:>7} · époque {etat['epoque']:>3} · perte "
                 f"{perte_moyenne:.3f} · WER dev {mesures['wer']:.1%} · CER dev "
                 f"{mesures['cer']:.1%}")
-        if mesures["wer"] < etat["meilleur_wer"]:
+        cle_courante = (mesures["wer"], mesures["cer"])
+        cle_meilleure = (etat["meilleur_wer"], etat.get("meilleur_cer", float("inf")))
+        if cle_courante < cle_meilleure:
             etat["meilleur_wer"] = mesures["wer"]
+            etat["meilleur_cer"] = mesures["cer"]
             sauver(sortie / "meilleur.pt")
+        if garder_meilleurs > 1 and not math.isnan(mesures["wer"]):
+            copie_poids = {k: v.detach().cpu().clone() for k, v in modele.state_dict().items()}
+            meilleurs_etats.append(((mesures["wer"], mesures["cer"], perte_moyenne), copie_poids))
+            meilleurs_etats.sort(key=lambda item: item[0])
+            del meilleurs_etats[garder_meilleurs:]
         sauver(dernier)
 
     def chargeur_de(liste, graine):
@@ -165,11 +231,15 @@ def entrainer(donnees, sortie, taille: str = "moyen", epoques: int = 60,
 
     cumul, nb, debut = 0.0, 0, time.perf_counter()
     modele.train()
+    if geler_norme_lot:
+        _figer_norme_lot(modele)
     augmentation.train()
     for mels, longueurs, cibles, longueurs_cibles in lots():
         etat["pas"] += 1
+        lr_base = taux_apprentissage(etat["pas"], lr, montee,
+                                     pas_max=pas_max, cosinus=decroissance_cosinus)
         for groupe in optimiseur.param_groups:
-            groupe["lr"] = taux_apprentissage(etat["pas"], lr, montee)
+            groupe["lr"] = lr_base * groupe.get("echelle_lr", 1.0)
         if augmenter and etat["pas"] > debut_augmentation:
             mels = augmentation(mels, longueurs)
         mels = mels.to(appareil)
@@ -199,6 +269,9 @@ def entrainer(donnees, sortie, taille: str = "moyen", epoques: int = 60,
             break
     if nb:                      # des pas ont eu lieu depuis la dernière évaluation
         evaluer_et_sauver(cumul / nb)
+    if garder_meilleurs > 1 and len(meilleurs_etats) >= 2:
+        modele.load_state_dict(moyenner_etats([p for _, p in meilleurs_etats]))
+        sauver(sortie / "moyenne.pt", avec_optimiseur=False)
     return {**etat, "sortie": sortie, "parametres": modele.nb_parametres()}
 
 

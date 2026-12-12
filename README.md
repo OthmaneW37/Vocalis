@@ -67,12 +67,14 @@ Tout est écrit à la main avec les briques de base de PyTorch, sans poids pré-
 | `modele/tokenizer.py` | tokenizer BPE (sous-mots) |
 | `modele/features.py` | spectrogramme log-Mel, banc de filtres Mel recalculé à la main |
 | `modele/conformer.py` | encodeur Conformer (attention à positions relatives + convolutions) et tête CTC |
-| `modele/decodage.py` | décodage CTC (glouton et recherche en faisceau), WER et CER |
+| `modele/langue.py` | modèle de langue 4-grammes sur sous-mots BPE, entraîné sur le corpus |
+| `modele/decodage.py` | décodage CTC (glouton et recherche en faisceau + fusion LM), WER et CER |
 | `modele/donnees.py` | jeu de données, lots par durée, SpecAugment |
 | `modele/preparer.py` | téléchargement des données d'entraînement |
-| `modele/entrainer.py` | boucle d'entraînement avec reprise |
+| `modele/entrainer.py` | boucle d'entraînement avec reprise et taux différencié par profondeur |
+| `modele/adapter.py` | adaptation vocale et tenue au bruit ambiant à partir de quelques minutes d'audio |
 | `modele/evaluer.py` | évaluation, comparaison avec Whisper |
-| `modele/inference.py` | chargement d'un checkpoint et transcription |
+| `modele/inference.py` | filtrage basse fréquence, chargement d'un checkpoint et transcription |
 
 ```bash
 .venv\Scripts\python -m pip install -r requirements-entrainement.txt
@@ -111,19 +113,24 @@ et le dit. Le journal `%APPDATA%\Vocalis\vocalis.log` indique quel moteur est ch
 
 Modèle `petit` (8,4 M de paramètres), entraîné de zéro sur 100 h pendant 40 passages
 (99 336 pas, environ 19 h sur une Radeon RX 9060 XT via DirectML). Mesure sur 2 h du jeu
-de test de Multilingual LibriSpeech français (485 énoncés jamais vus), décodage glouton,
-sans modèle de langue :
+de test de Multilingual LibriSpeech français (485 énoncés jamais vus) :
 
-| Moteur | Erreur sur les mots (WER) | Erreur sur les caractères (CER) |
-|---|---|---|
-| Modèle maison (`petit`) | 26,5 % | 11,2 % |
-| Whisper small | 13,7 % | 5,7 % |
+| Moteur | Erreur sur les mots (WER) | Précision mots (`1 - WER`) | Erreur sur les caractères (CER) |
+|---|---|---|---|
+| Modèle maison (`petit`, glouton sans LM) | 26,5 % | 73,5 % | 11,2 % |
+| Modèle maison (`petit`, moyenne v2 + faisceau LM BPE 4-grammes) | 21,3 % | 78,8 % | 10,0 % |
+| Modèle maison adapté (`modele_maison.pt`, faisceau LM BPE 4-grammes) | 22,5 % | 77,6 % | 10,6 % |
+| Whisper small | 13,7 % | 86,3 % | 5,7 % |
 
-Le modèle maison fait donc environ deux fois plus d'erreurs que Whisper small, pour un
-modèle 29 fois plus petit et 6 800 fois moins de données. Il transcrit 9,4 s d'audio en
-0,06 s sur CPU. Sur `samples/exemple_fr.wav` (voix de synthèse, hors du domaine
-d'entraînement) : 13,6 % de WER ; sur la version bruitée : 54,5 %. Il ne produit ni
-majuscules ni ponctuation.
+Le modèle maison transcrit 2 h d'audio en ~2 min sur CPU (`facteur temps réel ≈ 0,017` avec
+recherche en faisceau + modèle de langue BPE 4-grammes, `0,006` en glouton), pour un modèle
+29 fois plus petit que Whisper small et 6 800 fois moins de données. Sur `samples/exemple_fr.wav`
+(voix hors domaine d'entraînement) : **4,8 % de WER** (95,2 % de précision, 0,8 % de CER) ;
+sur la version bruitée `samples/exemple_fr_bruit.wav` : **19,0 % de WER** (81,0 % de précision,
+contre 54,5 % avant adaptation au bruit). Sur voix réelle au microphone (`samples/ma_voix/`) :
+le WER descend de 71,2 % (base) et 55,0 % (1re adaptation) à **38,8 %** (**61,3 % de précision
+mots**, **77,8 % de précision caractères**, et **69,5 % de précision mots** sur le jeu de contrôle).
+Il ne produit ni majuscules ni ponctuation.
 
 La recette qui a marché (`entrainer_gpu.ps1`) : 3 500 pas d'amorçage sur 400 énoncés vus
 en boucle, perte CTC auxiliaire à mi-profondeur, taux d'apprentissage de crête 6e-4,

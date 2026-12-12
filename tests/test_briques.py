@@ -43,6 +43,21 @@ def test_vad_ignore_un_clic():
     assert len(rogner_silences(audio)) == 0
 
 
+def test_vad_garde_voix_faible_malgre_bourdonnement_grave():
+    """Un bourdonnement 20–50 Hz de micro ne doit ni déclencher sur le silence
+    ni tronquer une voix calme enregistrée bas."""
+    t_sil = np.arange(2 * SR) / SR
+    bourdonnement = (0.0025 * np.sin(2 * np.pi * 50 * t_sil)
+                     + 0.0030 * np.sin(2 * np.pi * 18 * t_sil)).astype(np.float32)
+    assert len(rogner_silences(bourdonnement)) == 0
+
+    voix_faible = _sinus(1.2, amplitude=0.005)
+    signal = np.concatenate([bourdonnement[:SR], bourdonnement[: len(voix_faible)] + voix_faible,
+                             bourdonnement[:SR]])
+    rendu = rogner_silences(signal)
+    assert 1.15 <= len(rendu) / SR <= 1.75
+
+
 # --- Micro -----------------------------------------------------------------
 
 class FauxFlux:

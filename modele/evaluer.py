@@ -14,12 +14,14 @@ from torch.utils.data import DataLoader
 
 from .decodage import decoder_faisceau, decoder_glouton, taux_erreur
 from .donnees import EchantillonneurParDuree, JeuAudio, assembler, lire_manifeste
-from .inference import charger_checkpoint
+from .inference import FAISCEAU_DEFAUT_LM, charger_checkpoint
+from .langue import ModeleLangueBPE
 
 
 @torch.no_grad()
 def evaluer_modele(modele, tokenizer, exemples, appareil="cpu",
-                   secondes_par_lot: float = 120.0, largeur_faisceau: int = 1) -> dict:
+                   secondes_par_lot: float = 120.0, largeur_faisceau: int = 1,
+                   modele_langue: ModeleLangueBPE | None = None) -> dict:
     """Décodage CTC (glouton si largeur_faisceau == 1, sinon faisceau) → {"wer", "cer", "n", "exemples"}."""
     if largeur_faisceau < 1:
         raise ValueError("La largeur du faisceau doit être >= 1.")
@@ -34,7 +36,8 @@ def evaluer_modele(modele, tokenizer, exemples, appareil="cpu",
         log_probas, longueurs_sortie = modele(mels.to(appareil), longueurs.to(appareil))
         if largeur_faisceau > 1:
             hypotheses += decoder_faisceau(log_probas.cpu(), longueurs_sortie.cpu(),
-                                           tokenizer, largeur=largeur_faisceau)
+                                           tokenizer, largeur=largeur_faisceau,
+                                           modele_langue=modele_langue)
         else:
             hypotheses += decoder_glouton(log_probas.cpu(), longueurs_sortie.cpu(), tokenizer)
         references += [exemples[i].texte for i in indices]
@@ -63,19 +66,27 @@ def main(arguments=None) -> dict:
     p.add_argument("--checkpoint", type=Path, required=True)
     p.add_argument("--manifeste", type=Path, required=True)
     p.add_argument("--limite", type=int, help="n'évaluer que les N premiers énoncés")
-    p.add_argument("--faisceau", type=int, default=1,
-                   help="largeur du beam search CTC (1 = décodage glouton)")
+    p.add_argument("--faisceau", type=int, default=None,
+                   help="largeur du beam search CTC (auto : 10 si LM embarqué, sinon 1)")
+    p.add_argument("--sans-lm", action="store_true",
+                   help="désactiver le modèle de langue BPE embarqué dans le checkpoint")
     p.add_argument("--comparer-whisper", metavar="TAILLE",
                    help="mesurer aussi Whisper (base, small…) sur les mêmes fichiers")
     a = p.parse_args(arguments)
 
     exemples = lire_manifeste(a.manifeste)[: a.limite]
     modele, tokenizer, infos = charger_checkpoint(a.checkpoint)
+    lm = None
+    if not a.sans_lm and "modele_langue" in infos:
+        lm = ModeleLangueBPE.depuis_dict(infos["modele_langue"])
+    faisceau = a.faisceau if a.faisceau is not None else (FAISCEAU_DEFAUT_LM if lm is not None else 1)
     t0 = time.perf_counter()
-    maison = evaluer_modele(modele, tokenizer, exemples, largeur_faisceau=a.faisceau)
+    maison = evaluer_modele(modele, tokenizer, exemples,
+                            largeur_faisceau=faisceau, modele_langue=lm)
     duree_audio = sum(e.duree for e in exemples)
     maison["facteur_temps_reel"] = (time.perf_counter() - t0) / max(duree_audio, 1e-9)
-    maison["faisceau"] = a.faisceau
+    maison["faisceau"] = faisceau
+    maison["modele_langue"] = lm is not None
     resultats = {"manifeste": str(a.manifeste), "heures": duree_audio / 3600,
                  "pas": infos.get("pas"), "parametres": modele.nb_parametres(),
                  "maison": maison}

@@ -8,12 +8,15 @@ import torch
 from .conformer import ConfigModele, Conformer
 from .decodage import decoder_faisceau, decoder_glouton
 from .features import HOP, SR, LogMel
+from .langue import ModeleLangueBPE
 from .tokenizer import TokenizerBPE
 
 TRANCHE_MAX_S = 20.0        # durée maximale passée au modèle en une fois
 RECHERCHE_S = 5.0           # on cherche le creux d'énergie dans les 5 dernières secondes
 VOLUME_CIBLE = 0.05         # volume (RMS) typique des livres audio d'entraînement
 GAIN_MAX = 20.0             # n'amplifie pas un quasi-silence jusqu'à en faire du bruit
+GAIN_MAX_MICRO = 30.0       # gain maximal après retrait du bourdonnement basse fréquence
+FAISCEAU_DEFAUT_LM = 10     # largeur par défaut lorsqu'un modèle de langue BPE est embarqué
 
 
 def _sur_cpu(objet):
@@ -81,12 +84,81 @@ def normaliser_volume(audio: np.ndarray) -> np.ndarray:
     return (audio * min(VOLUME_CIBLE / rms, GAIN_MAX)).astype(np.float32)
 
 
+def filtrer_grondement(audio: np.ndarray, sr: int = SR, coupe_hz: float = 60.0) -> np.ndarray:
+    """Retire la composante continue et le bourdonnement grave du micro (< 60 Hz)."""
+    signal = np.asarray(audio, dtype=np.float32)
+    if len(signal) < 32:
+        return signal
+    centre = signal - float(signal.mean())
+    try:
+        from scipy.signal import butter, sosfiltfilt
+
+        sos = butter(2, coupe_hz, btype="highpass", fs=sr, output="sos")
+        return sosfiltfilt(sos, centre).astype(np.float32)
+    except ImportError:
+        rc = 1.0 / (2.0 * np.pi * coupe_hz)
+        alpha = float(rc / (rc + 1.0 / sr))
+        diff = np.empty_like(centre)
+        diff[0] = 0.0
+        diff[1:] = centre[1:] - centre[:-1]
+        sortie = np.empty_like(centre)
+        acc = 0.0
+        for i in range(len(centre)):
+            acc = alpha * (acc + float(diff[i]))
+            sortie[i] = acc
+        return sortie
+
+
+def preparer_tranche(audio: np.ndarray, sr: int = SR,
+                     forcer_normalisation: bool = False) -> np.ndarray:
+    """Prépare un segment pour l'inférence ou l'adaptation vocale.
+
+    Écarte le bourdonnement basse fréquence (< 60 Hz) typique des microphones PC
+    et ajuste le niveau sur les seules trames parlées lorsque l'enregistrement est
+    trop faible ou trop fort, sans dénaturer les audios studio déjà calibrés.
+    """
+    signal = np.asarray(audio, dtype=np.float32)
+    rms_brut = float(np.sqrt(np.mean(signal ** 2))) if len(signal) else 0.0
+    if rms_brut < 1e-4:
+        return signal
+
+    propre = filtrer_grondement(signal, sr=sr)
+    rms_propre = float(np.sqrt(np.mean(propre ** 2)))
+    if rms_propre < 1e-5:
+        return np.zeros_like(signal)
+
+    # Mesure le niveau sur les trames réellement parlées pour que les marges de
+    # silence ne faussent pas le gain appliqué à une voix enregistrée bas.
+    n = int(0.03 * sr)
+    nb = len(propre) // n
+    rms_actif = rms_propre
+    if nb >= 4:
+        trames = np.sqrt((propre[: nb * n].reshape(nb, n) ** 2).mean(axis=1))
+        seuil = max(3.5 * float(np.percentile(trames, 10)), 0.0012)
+        actives = trames[trames > seuil]
+        if len(actives) >= 3:
+            rms_actif = float(np.sqrt(np.mean(actives ** 2)))
+
+    part_grondement = 1.0 - min(1.0, (rms_propre / max(rms_brut, 1e-9)) ** 2)
+    base = propre if (forcer_normalisation or part_grondement > 0.15 or rms_actif < 0.022) else signal
+    if forcer_normalisation or rms_actif < 0.022 or rms_actif > 0.16:
+        gain = min(VOLUME_CIBLE / max(rms_actif, 1e-6), GAIN_MAX_MICRO)
+        return np.clip(base * gain, -0.99, 0.99).astype(np.float32)
+    return base.astype(np.float32)
+
+
 class Transcripteur:
-    def __init__(self, checkpoint: Path, largeur_faisceau: int = 1):
-        if largeur_faisceau < 1:
-            raise ValueError("La largeur du faisceau doit être >= 1.")
+    def __init__(self, checkpoint: Path, largeur_faisceau: int | None = None,
+                 utiliser_lm: bool = True):
         self.modele, self.tokenizer, self.infos = charger_checkpoint(checkpoint)
         self.log_mel = LogMel()
+        self.modele_langue: ModeleLangueBPE | None = None
+        if utiliser_lm and "modele_langue" in self.infos:
+            self.modele_langue = ModeleLangueBPE.depuis_dict(self.infos["modele_langue"])
+        if largeur_faisceau is None:
+            largeur_faisceau = FAISCEAU_DEFAUT_LM if self.modele_langue is not None else 1
+        if largeur_faisceau < 1:
+            raise ValueError("La largeur du faisceau doit être >= 1.")
         self.largeur_faisceau = int(largeur_faisceau)
 
     @torch.no_grad()
@@ -96,12 +168,15 @@ class Transcripteur:
         for debut, fin in decouper(np.asarray(audio, dtype=np.float32)):
             if fin - debut < 4 * HOP * 4:        # trop court pour le sous-échantillonnage
                 continue
-            tranche = normaliser_volume(np.ascontiguousarray(audio[debut:fin]))
+            tranche = preparer_tranche(np.ascontiguousarray(audio[debut:fin]))
+            if float(np.sqrt(np.mean(tranche ** 2))) < 1e-4:
+                continue
             mel = self.log_mel(torch.from_numpy(tranche)[None])
             log_probas, longueurs = self.modele(mel, torch.tensor([mel.shape[2]]))
             if self.largeur_faisceau > 1:
                 texte = decoder_faisceau(log_probas, longueurs, self.tokenizer,
-                                         largeur=self.largeur_faisceau)[0]
+                                         largeur=self.largeur_faisceau,
+                                         modele_langue=self.modele_langue)[0]
             else:
                 texte = decoder_glouton(log_probas, longueurs, self.tokenizer)[0]
             if texte:

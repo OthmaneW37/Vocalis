@@ -1,9 +1,15 @@
 {
   "phrases_entrainement": 90,
-  "minutes_voix": 3.9025000000000003,
-  "wer_avant": 0.7125,
-  "cer_avant": 0.4396551724137931,
-  "wer_apres": 0.55,
-  "cer_apres": 0.28879310344827586,
-  "modele": "entrainements\\adaptation\\run\\meilleur.pt"
+  "minutes_voix": 4.087566666666667,
+  "wer_avant": 0.65,
+  "cer_avant": 0.375,
+  "wer_apres_glouton": 0.4375,
+  "cer_apres_glouton": 0.22629310344827586,
+  "wer_apres": 0.3875,
+  "cer_apres": 0.22198275862068967,
+  "wer_apres_brut": 0.4,
+  "cer_apres_brut": 0.23060344827586207,
+  "precision_mots_apres": 0.6125,
+  "source_retenue": "meilleur.pt",
+  "modele": "entrainements\\adaptation\\modele_adapte.pt"
 }
