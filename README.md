@@ -36,24 +36,25 @@ notification ; un clic ouvre la fenêtre.
 
 - **Dicter** : maintiens `Ctrl+Espace`, parle, relâche. Une pastille en bas de l'écran
   montre l'écoute puis la transcription ; le texte est collé là où se trouve le curseur.
-- **Historique** : toutes les dictées, avec copie en un clic.
+- **Historique** : toutes les dictées, avec recherche par mot-clé, copie en un clic et export texte ou CSV.
 - **Fichier audio** : transcrit un fichier (wav, mp3, flac, ogg) et l'exporte en `.srt`.
 - **Réglages** : raccourci, mode (maintenir / appuyer pour démarrer-arrêter), moteur,
-  taille du modèle Whisper, langue, micro, collage automatique, démarrage avec Windows.
+  taille du modèle Whisper, largeur de faisceau CTC du modèle maison, langue, micro,
+  collage automatique, démarrage avec Windows.
 
 Les réglages et l'historique sont dans `%APPDATA%\Vocalis`. Le presse-papiers est
 restauré après chaque collage.
 
 ### Fonctions de dictée et de correction
 
-- [Commandes vocales](docs/commandes_vocales.md) : ponctuation, nouvelle ligne et paragraphe, activables dans les réglages.
+- [Commandes vocales](docs/commandes_vocales.md) : ponctuation, nouvelle ligne et paragraphe, protection des tournures courantes (*« un point »*, *« une virgule »*) et échappement par *« mot … »* ou *« littéralement … »*.
 - [Éditeur de correction](docs/editeur_correction.md) : modifier les segments avant copie ou export SRT, en conservant les horaires.
 - [Corrections personnalisées](docs/corrections_personnalisees.md) : dictionnaire local de remplacements pour la dictée et les fichiers.
-- [Gestion des modèles](docs/gestion_modeles.md) : état, taille locale et téléchargement en arrière-plan depuis l'application.
-- [Aperçu pendant la dictée](docs/dictee_directe.md) : texte provisoire actualisé périodiquement, transcription finale à l'arrêt et annulation.
+- [Gestion des modèles](docs/gestion_modeles.md) : état, taille locale, téléchargement en arrière-plan, annulation et suppression des modèles locaux depuis l'application.
+- [Aperçu pendant la dictée](docs/dictee_directe.md) : texte provisoire actualisé périodiquement (intervalle et fenêtre configurables), transcription finale à l'arrêt et annulation.
 
-Ces fonctions sont disponibles dans l'application Windows (`python -m vocalis`).
-L'aperçu est réévalué toutes les 2,5 secondes sur les 15 dernières secondes d'audio ;
+Ces fonctions sont disponibles dans l'application Windows (`python -m vocalis`), aussi accessibles depuis le menu de la zone de notification.
+Par défaut, l'aperçu est réévalué toutes les 2,5 secondes sur les 15 dernières secondes d'audio (réglable dans **Réglages**) ;
 il demande davantage de CPU et peut attendre plus longtemps sur une machine lente.
 Les résultats de comparaison Gradio restent les transcriptions brutes des moteurs.
 
