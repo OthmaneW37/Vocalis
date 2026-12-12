@@ -240,7 +240,7 @@ class Vocalis(QObject):
 
 
 def configurer_journal() -> None:
-    """Journal dans %APPDATA%\Vocalis\vocalis.log (le texte dicté n'y est pas écrit)."""
+    r"""Journal dans %APPDATA%\Vocalis\vocalis.log (le texte dicté n'y est pas écrit)."""
     from logging.handlers import RotatingFileHandler
 
     sortie = RotatingFileHandler(dossier_donnees() / "vocalis.log", maxBytes=1_000_000,
