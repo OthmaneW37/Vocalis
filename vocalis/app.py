@@ -81,7 +81,8 @@ class Vocalis(QObject):
         self.tray = QSystemTrayIcon(self.icone_repos, self)
         menu = QMenu()
         for libelle, onglet in (("Historique", 0), ("Transcrire un fichier…", 1),
-                                ("Réglages", 2)):
+                                ("Réglages", 2), ("Corrections", 3),
+                                ("Modèles", 4), ("Dictée en direct", 5)):
             action = QAction(libelle, menu)
             action.triggered.connect(lambda _=False, o=onglet: self.fenetre.montrer(o))
             menu.addAction(action)

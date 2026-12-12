@@ -11,11 +11,11 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QPushButton,
-                               QTabWidget, QVBoxLayout, QWidget)
+                               QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from stt.resultat import vers_srt
 
-from ..config import MODELES_PRO, Reglages
+from ..config import FAISCEAU_MAX, FAISCEAU_MIN, MODELES_PRO, Reglages
 from ..direct import FENETRE_MAX_S, FENETRE_MIN_S, INTERVALLE_MAX_S, INTERVALLE_MIN_S
 from ..historique import exporter_csv, exporter_texte
 from ..micro import lister_micros
@@ -55,6 +55,11 @@ class OngletReglages(QWidget):
         self.mode = _liste(MODES, reglages.mode)
         self.moteur = _liste(MOTEURS, reglages.moteur)
         self.modele_pro = _liste([(m, m) for m in MODELES_PRO], reglages.modele_pro)
+        self.faisceau_maison = QSpinBox()
+        self.faisceau_maison.setRange(FAISCEAU_MIN, FAISCEAU_MAX)
+        self.faisceau_maison.setValue(reglages.faisceau_maison)
+        self.faisceau_maison.setToolTip(
+            "1 = décodage glouton (rapide) ; 3 à 5 = faisceau CTC (plus lent, parfois plus précis).")
         self.langue = _liste(LANGUES, reglages.langue)
         self.micro = _liste([("Micro par défaut de Windows", None)] + [
             (nom, i) for i, nom in lister_micros()], reglages.micro)
@@ -93,6 +98,7 @@ class OngletReglages(QWidget):
         formulaire.addRow("Moteur", self.moteur)
         formulaire.addRow("", self.note_maison)
         formulaire.addRow("Modèle Whisper", self.modele_pro)
+        formulaire.addRow("Faisceau maison (CTC)", self.faisceau_maison)
         formulaire.addRow("Langue", self.langue)
         formulaire.addRow("Micro", self.micro)
         formulaire.addRow("", self.coller)
@@ -123,7 +129,9 @@ class OngletReglages(QWidget):
         self.apercu_fenetre.setEnabled(actif)
 
     def _maj_note(self) -> None:
-        if self.moteur.currentData() == "maison" and not chemin_checkpoint().is_file():
+        est_maison = self.moteur.currentData() == "maison"
+        self.faisceau_maison.setEnabled(est_maison)
+        if est_maison and not chemin_checkpoint().is_file():
             self.note_maison.setText(
                 "Le modèle maison est absent : télécharge-le dans l'onglet Modèles. "
                 "Whisper sera utilisé tant que le fichier n'est pas installé.")
@@ -144,6 +152,7 @@ class OngletReglages(QWidget):
                        apercu_direct=self.apercu_direct.isChecked(),
                        apercu_intervalle_s=round(self.apercu_intervalle.value(), 1),
                        apercu_fenetre_s=float(round(self.apercu_fenetre.value())),
+                       faisceau_maison=self.faisceau_maison.value(),
                        demarrage_auto=self.demarrage.isChecked())
 
     def valider(self) -> None:
