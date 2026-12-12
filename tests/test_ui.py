@@ -57,6 +57,29 @@ def test_note_quand_le_modele_maison_manque(qapp):
     from vocalis.ui.fenetre import OngletReglages
     onglet = OngletReglages(Reglages(moteur="maison"))
     assert "absent" in onglet.note_maison.text() and 'Modèles' in onglet.note_maison.text()
+    assert onglet.faisceau_maison.isEnabled()
+    onglet.faisceau_maison.setValue(5)
+    assert onglet.lire().faisceau_maison == 5
+    onglet.moteur.setCurrentIndex(onglet.moteur.findData("pro"))
+    assert not onglet.faisceau_maison.isEnabled()
+
+
+def test_menu_zone_de_notification_complet(qapp, monkeypatch):
+    from types import SimpleNamespace
+    import vocalis.app as module
+    from vocalis.raccourci import EcouteurClavier
+
+    monkeypatch.setattr(EcouteurClavier, "demarrer", lambda *a: None)
+    monkeypatch.setattr(module, "creer_moteur", lambda *a: (SimpleNamespace(nom="Test"), None))
+    vocalis = module.Vocalis(qapp)
+    try:
+        libelles = [a.text() for a in vocalis._menu.actions() if not a.isSeparator()]
+        assert libelles == [
+            "Historique", "Transcrire un fichier…", "Réglages",
+            "Corrections", "Modèles", "Dictée en direct", "Quitter Vocalis",
+        ]
+    finally:
+        vocalis.tray.hide()
 
 
 def test_fenetre_historique(qapp):

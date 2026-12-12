@@ -54,3 +54,17 @@ def test_modele_trouve_dans_le_dossier_du_projet(tmp_path, monkeypatch):
     assert maison.chemin_checkpoint() == tmp_path / "modele_maison.pt"
     (maison.dossier_donnees() / "modele_maison.pt").write_bytes(b"y")
     assert maison.chemin_checkpoint() == maison.dossier_donnees() / "modele_maison.pt"
+
+
+def test_creer_moteur_transmet_faisceau_maison(monkeypatch):
+    import vocalis.moteurs as moteurs
+    recu = []
+    def faux_maison(checkpoint=None, largeur_faisceau=1):
+        recu.append(largeur_faisceau)
+        return ("maison", largeur_faisceau)
+    monkeypatch.setattr(moteurs, "MoteurMaison", faux_maison)
+    moteur, avertissement = creer_moteur(Reglages(moteur="maison", faisceau_maison=5))
+    assert moteur == ("maison", 5) and avertissement is None and recu == [5]
+    assert Reglages(faisceau_maison=0)._valide().faisceau_maison == 1
+    assert Reglages(faisceau_maison=True)._valide().faisceau_maison == 1
+    assert Reglages(faisceau_maison=99)._valide().faisceau_maison == 1
