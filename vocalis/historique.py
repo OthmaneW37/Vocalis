@@ -1,5 +1,7 @@
 """Historique des dictées, dans une base SQLite locale."""
 
+import csv
+import io
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
@@ -17,6 +19,26 @@ class Entree:
     moteur: str
     duree_audio: float
     temps_calcul: float
+
+
+def exporter_texte(entrees: list[Entree]) -> str:
+    """Formate une liste de dictées en texte lisible."""
+    blocs = [
+        f"[{e.date}] ({e.moteur}, {e.duree_audio:.1f} s)\n{e.texte}"
+        for e in entrees
+    ]
+    return "\n\n".join(blocs) + ("\n" if blocs else "")
+
+
+def exporter_csv(entrees: list[Entree]) -> str:
+    """Formate une liste de dictées en CSV (séparateur ';', compatible Excel)."""
+    tampon = io.StringIO()
+    ecrivain = csv.writer(tampon, delimiter=";", lineterminator="\n")
+    ecrivain.writerow(["date", "moteur", "duree_audio_s", "temps_calcul_s", "texte"])
+    for e in entrees:
+        ecrivain.writerow([e.date, e.moteur, f"{e.duree_audio:.2f}",
+                           f"{e.temps_calcul:.2f}", e.texte])
+    return tampon.getvalue()
 
 
 class Historique:
@@ -42,12 +64,22 @@ class Historique:
                  duree_audio, temps_calcul))
             return curseur.lastrowid
 
-    def lister(self, limite: int = 200) -> list[Entree]:
+    def lister(self, limite: int = 200, recherche: str = "") -> list[Entree]:
+        terme = recherche.strip().casefold()
         with closing(self._connexion()) as c:
+            if not terme:
+                lignes = c.execute(
+                    "SELECT id, date, texte, moteur, duree_audio, temps_calcul "
+                    "FROM dictees ORDER BY id DESC LIMIT ?", (limite,)).fetchall()
+                return [Entree(*ligne) for ligne in lignes]
             lignes = c.execute(
                 "SELECT id, date, texte, moteur, duree_audio, temps_calcul "
-                "FROM dictees ORDER BY id DESC LIMIT ?", (limite,)).fetchall()
-        return [Entree(*ligne) for ligne in lignes]
+                "FROM dictees ORDER BY id DESC").fetchall()
+        correspondances = [
+            Entree(*ligne) for ligne in lignes
+            if terme in ligne[2].casefold() or terme in ligne[3].casefold()
+        ]
+        return correspondances[:limite]
 
     def supprimer(self, id: int) -> None:
         with closing(self._connexion()) as c, c:
