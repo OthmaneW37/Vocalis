@@ -36,8 +36,11 @@ def chemin_checkpoint() -> Path:
 class MoteurMaison:
     nom = "Modèle maison"
 
-    def __init__(self, checkpoint: Path | None = None):
+    def __init__(self, checkpoint: Path | None = None, largeur_faisceau: int = 1):
+        if largeur_faisceau < 1:
+            raise ValueError("La largeur du faisceau doit être >= 1.")
         self._verrou = threading.Lock()
+        self.largeur_faisceau = int(largeur_faisceau)
         checkpoint = Path(checkpoint or chemin_checkpoint())
         if not checkpoint.is_file():
             raise ModeleMaisonAbsent(
@@ -45,7 +48,7 @@ class MoteurMaison:
         # PyTorch n'est importé qu'ici : l'app reste légère avec le moteur Pro.
         from modele.inference import Transcripteur
 
-        self._transcripteur = Transcripteur(checkpoint)
+        self._transcripteur = Transcripteur(checkpoint, largeur_faisceau=self.largeur_faisceau)
 
     def transcrire(self, audio: np.ndarray, langue: str | None = None) -> Resultat:
         with self._verrou:

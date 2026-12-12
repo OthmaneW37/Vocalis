@@ -21,7 +21,7 @@ def creer_moteur(reglages) -> tuple[Moteur, str | None]:
     """
     if reglages.moteur == "maison":
         try:
-            return MoteurMaison(), None
+            return MoteurMaison(largeur_faisceau=getattr(reglages, "faisceau_maison", 1)), None
         except ModeleMaisonAbsent as e:
             logging.getLogger("vocalis").warning(
                 "modèle maison introuvable (%s) : repli sur Whisper", e)

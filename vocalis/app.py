@@ -217,7 +217,11 @@ class Vocalis(QObject):
                 demarrage.activer(nouveaux.demarrage_auto)
             except OSError as e:
                 self.pastille.afficher_message(f"Démarrage automatique impossible : {e}", 4000)
-        if (nouveaux.moteur, nouveaux.modele_pro) != (anciens.moteur, anciens.modele_pro):
+        changement_moteur = (
+            (nouveaux.moteur, nouveaux.modele_pro) != (anciens.moteur, anciens.modele_pro)
+            or (nouveaux.moteur == "maison" and nouveaux.faisceau_maison != anciens.faisceau_maison)
+        )
+        if changement_moteur:
             if self.controleur.etat == REPOS:
                 self._charger_moteur()
             else:

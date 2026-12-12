@@ -11,6 +11,8 @@ from .direct import (DUREE_FENETRE_S, FENETRE_MAX_S, FENETRE_MIN_S,
 MODES = ("maintenir", "basculer")
 MOTEURS = ("pro", "maison")
 MODELES_PRO = ("base", "small", "large-v3-turbo")
+FAISCEAU_MIN = 1
+FAISCEAU_MAX = 10
 
 
 @dataclass
@@ -29,6 +31,7 @@ class Reglages:
     apercu_direct: bool = False
     apercu_intervalle_s: float = INTERVALLE_DEFAUT_S
     apercu_fenetre_s: float = DUREE_FENETRE_S
+    faisceau_maison: int = 1
 
     @staticmethod
     def chemin():
@@ -88,6 +91,10 @@ class Reglages:
             self.apercu_fenetre_s = defaut.apercu_fenetre_s
         else:
             self.apercu_fenetre_s = float(self.apercu_fenetre_s)
+        if (isinstance(self.faisceau_maison, bool)
+                or not isinstance(self.faisceau_maison, int)
+                or not (FAISCEAU_MIN <= self.faisceau_maison <= FAISCEAU_MAX)):
+            self.faisceau_maison = defaut.faisceau_maison
         return self
 
     def enregistrer(self) -> None:
