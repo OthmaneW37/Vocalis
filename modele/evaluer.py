@@ -12,6 +12,7 @@ from pathlib import Path
 import torch
 from torch.utils.data import DataLoader
 
+from .correcteur import CorrecteurPhonetique
 from .decodage import decoder_faisceau, decoder_glouton, taux_erreur
 from .donnees import EchantillonneurParDuree, JeuAudio, assembler, lire_manifeste
 from .inference import FAISCEAU_DEFAUT_LM, charger_checkpoint
@@ -21,7 +22,8 @@ from .langue import ModeleLangueBPE
 @torch.no_grad()
 def evaluer_modele(modele, tokenizer, exemples, appareil="cpu",
                    secondes_par_lot: float = 120.0, largeur_faisceau: int = 1,
-                   modele_langue: ModeleLangueBPE | None = None) -> dict:
+                   modele_langue: ModeleLangueBPE | None = None,
+                   correcteur: CorrecteurPhonetique | None = None) -> dict:
     """Décodage CTC (glouton si largeur_faisceau == 1, sinon faisceau) → {"wer", "cer", "n", "exemples"}."""
     if largeur_faisceau < 1:
         raise ValueError("La largeur du faisceau doit être >= 1.")
@@ -35,11 +37,14 @@ def evaluer_modele(modele, tokenizer, exemples, appareil="cpu",
     for indices, (mels, longueurs, _, _) in zip(echantillonneur.lots, chargeur):
         log_probas, longueurs_sortie = modele(mels.to(appareil), longueurs.to(appareil))
         if largeur_faisceau > 1:
-            hypotheses += decoder_faisceau(log_probas.cpu(), longueurs_sortie.cpu(),
-                                           tokenizer, largeur=largeur_faisceau,
-                                           modele_langue=modele_langue)
+            lots_hyp = decoder_faisceau(log_probas.cpu(), longueurs_sortie.cpu(),
+                                        tokenizer, largeur=largeur_faisceau,
+                                        modele_langue=modele_langue)
         else:
-            hypotheses += decoder_glouton(log_probas.cpu(), longueurs_sortie.cpu(), tokenizer)
+            lots_hyp = decoder_glouton(log_probas.cpu(), longueurs_sortie.cpu(), tokenizer)
+        if correcteur is not None:
+            lots_hyp = [correcteur.corriger(h) for h in lots_hyp]
+        hypotheses += lots_hyp
         references += [exemples[i].texte for i in indices]
     modele.train(etait_en_entrainement)
     return {"wer": taux_erreur(references, hypotheses, "mot"),
@@ -70,6 +75,8 @@ def main(arguments=None) -> dict:
                    help="largeur du beam search CTC (auto : 10 si LM embarqué, sinon 1)")
     p.add_argument("--sans-lm", action="store_true",
                    help="désactiver le modèle de langue BPE embarqué dans le checkpoint")
+    p.add_argument("--sans-correcteur", action="store_true",
+                   help="désactiver la 2e passe phonétique Viterbi embarquée")
     p.add_argument("--comparer-whisper", metavar="TAILLE",
                    help="mesurer aussi Whisper (base, small…) sur les mêmes fichiers")
     a = p.parse_args(arguments)
@@ -79,14 +86,18 @@ def main(arguments=None) -> dict:
     lm = None
     if not a.sans_lm and "modele_langue" in infos:
         lm = ModeleLangueBPE.depuis_dict(infos["modele_langue"])
+    corr = None
+    if not a.sans_correcteur and "correcteur" in infos:
+        corr = CorrecteurPhonetique.depuis_dict(infos["correcteur"])
     faisceau = a.faisceau if a.faisceau is not None else (FAISCEAU_DEFAUT_LM if lm is not None else 1)
     t0 = time.perf_counter()
     maison = evaluer_modele(modele, tokenizer, exemples,
-                            largeur_faisceau=faisceau, modele_langue=lm)
+                            largeur_faisceau=faisceau, modele_langue=lm, correcteur=corr)
     duree_audio = sum(e.duree for e in exemples)
     maison["facteur_temps_reel"] = (time.perf_counter() - t0) / max(duree_audio, 1e-9)
     maison["faisceau"] = faisceau
     maison["modele_langue"] = lm is not None
+    maison["correcteur_phonetique"] = corr is not None
     resultats = {"manifeste": str(a.manifeste), "heures": duree_audio / 3600,
                  "pas": infos.get("pas"), "parametres": modele.nb_parametres(),
                  "maison": maison}

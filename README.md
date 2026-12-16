@@ -52,6 +52,7 @@ restauré après chaque collage.
 - [Corrections personnalisées](docs/corrections_personnalisees.md) : dictionnaire local de remplacements pour la dictée et les fichiers.
 - [Gestion des modèles](docs/gestion_modeles.md) : état, taille locale, téléchargement en arrière-plan, annulation et suppression des modèles locaux depuis l'application.
 - [Aperçu pendant la dictée](docs/dictee_directe.md) : texte provisoire actualisé périodiquement (intervalle et fenêtre configurables), transcription finale à l'arrêt et annulation.
+- [Post-correction](docs/post_correction.md) : seconde passe phonétique/Viterbi 100 % maison embarquée dans le modèle, plus option de relecture par LLM local hors-ligne (Ollama) dans l'application.
 
 Ces fonctions sont disponibles dans l'application Windows (`python -m vocalis`), aussi accessibles depuis le menu de la zone de notification.
 Par défaut, l'aperçu est réévalué toutes les 2,5 secondes sur les 15 dernières secondes d'audio (réglable dans **Réglages**) ;
@@ -68,6 +69,7 @@ Tout est écrit à la main avec les briques de base de PyTorch, sans poids pré-
 | `modele/features.py` | spectrogramme log-Mel, banc de filtres Mel recalculé à la main |
 | `modele/conformer.py` | encodeur Conformer (attention à positions relatives + convolutions) et tête CTC |
 | `modele/langue.py` | modèle de langue 4-grammes sur sous-mots BPE, entraîné sur le corpus |
+| `modele/correcteur.py` | seconde passe phonétique et contextuelle (Viterbi) sur les pseudo-mots CTC |
 | `modele/decodage.py` | décodage CTC (glouton et recherche en faisceau + fusion LM), WER et CER |
 | `modele/donnees.py` | jeu de données, lots par durée, SpecAugment |
 | `modele/preparer.py` | téléchargement des données d'entraînement |

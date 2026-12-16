@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field, fields
 from .chemins import dossier_donnees
 from .direct import (DUREE_FENETRE_S, FENETRE_MAX_S, FENETRE_MIN_S,
                      INTERVALLE_DEFAUT_S, INTERVALLE_MAX_S, INTERVALLE_MIN_S)
+from .relecture import MODELE_RELECTURE_DEFAUT
 
 MODES = ("maintenir", "basculer")
 MOTEURS = ("pro", "maison")
@@ -32,6 +33,8 @@ class Reglages:
     apercu_intervalle_s: float = INTERVALLE_DEFAUT_S
     apercu_fenetre_s: float = DUREE_FENETRE_S
     faisceau_maison: int = 1
+    relecture_ia: bool = False         # seconde passe optionnelle via Ollama local
+    modele_relecture: str = MODELE_RELECTURE_DEFAUT
 
     @staticmethod
     def chemin():
@@ -95,6 +98,12 @@ class Reglages:
                 or not isinstance(self.faisceau_maison, int)
                 or not (FAISCEAU_MIN <= self.faisceau_maison <= FAISCEAU_MAX)):
             self.faisceau_maison = defaut.faisceau_maison
+        if not isinstance(self.relecture_ia, bool):
+            self.relecture_ia = defaut.relecture_ia
+        if not isinstance(self.modele_relecture, str) or not self.modele_relecture.strip():
+            self.modele_relecture = defaut.modele_relecture
+        else:
+            self.modele_relecture = self.modele_relecture.strip()
         return self
 
     def enregistrer(self) -> None:

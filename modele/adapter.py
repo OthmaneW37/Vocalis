@@ -24,6 +24,7 @@ from scipy.signal import resample_poly
 import soundfile as sf
 import torch
 
+from .correcteur import CorrecteurPhonetique
 from .decodage import taux_erreur
 from .donnees import Exemple, charger_signal, ecrire_manifeste, lire_manifeste
 from .entrainer import entrainer, moyenner_etats
@@ -201,9 +202,10 @@ def main(arguments=None) -> dict:
         a.checkpoint_secondaire if a.checkpoint_secondaire != a.checkpoint else None,
     )
     tokenizer = TokenizerBPE(depart["fusions"])
-    print("Construction du modèle de langue BPE 4-grammes sur les données d'entraînement…", flush=True)
+    print("Construction du modèle de langue BPE 4-grammes et du correcteur phonétique…", flush=True)
     textes_lm = [e.texte for e in tous_livres] + [e.texte for e in entrainement_base] * 15
     lm = ModeleLangueBPE.entrainer(textes_lm, tokenizer)
+    correcteur = CorrecteurPhonetique.entrainer(textes_lm)
 
     entrainement_voix = augmenter_voix(entrainement_base, a.sortie / "voix_aug", graine=0)
     livres = list(tous_livres)
@@ -249,7 +251,10 @@ def main(arguments=None) -> dict:
                               "masques_temps": 3, "part_temps": 0.04},
         geler_norme_lot=True, decroissance_cosinus=True, facteur_lr_haut=0.25,
         garder_meilleurs=3,
-        infos_supplementaires={"modele_langue": lm.vers_dict()},
+        infos_supplementaires={
+            "modele_langue": lm.vers_dict(),
+            "correcteur": correcteur.vers_dict(),
+        },
         appareil=a.appareil, travailleurs=a.travailleurs,
         secondes_par_lot=a.secondes_par_lot,
     )

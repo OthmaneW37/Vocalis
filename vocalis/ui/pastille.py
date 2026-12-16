@@ -6,7 +6,7 @@ from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter
 from PySide6.QtWidgets import QWidget
 
-from ..controleur import ECOUTE, REPOS, TRANSCRIPTION
+from ..controleur import ECOUTE, RELECTURE, REPOS, TRANSCRIPTION
 from .style import ACCENT, ROUGE, TEXTE
 
 LARGEUR, HAUTEUR, NB_BARRES = 250, 46, 18
@@ -41,7 +41,9 @@ class Pastille(QWidget):
             self._animation.stop()
             self.hide()
             return
-        self.texte = "Écoute…" if etat == ECOUTE else "Transcription…"
+        self.texte = ("Écoute…" if etat == ECOUTE
+                      else "Relecture locale…" if etat == RELECTURE
+                      else "Transcription…")
         if etat == ECOUTE:
             self._niveaux.extend([0.0] * NB_BARRES)
         self._animation.start()
@@ -96,7 +98,7 @@ class Pastille(QWidget):
                 p.drawRoundedRect(QRectF(x, (HAUTEUR - h) / 2, 3, h), 1.5, 1.5)
                 x += 5
             x += 8
-        elif self.etat == TRANSCRIPTION:
+        elif self.etat in (TRANSCRIPTION, RELECTURE):
             for i in range(3):
                 couleur = QColor(ACCENT)
                 couleur.setAlpha(255 if i == self._phase else 90)

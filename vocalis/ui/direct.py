@@ -52,7 +52,8 @@ class OngletDirect(QWidget):
         self.b_fin.setEnabled(etat == 'ecoute')
         self.b_annuler.setEnabled(etat != 'repos')
         self.statut.setText({'repos': 'Prêt', 'ecoute': 'Écoute… aperçu provisoire',
-                             'transcription': 'Transcription finale en cours…'}[etat])
+                             'transcription': 'Transcription finale en cours…',
+                             'relecture': 'Relecture locale (Ollama)…'}[etat])
 
     def afficher_final(self, texte):
         self.texte.setPlainText(texte)

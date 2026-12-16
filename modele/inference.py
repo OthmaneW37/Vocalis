@@ -6,6 +6,7 @@ import numpy as np
 import torch
 
 from .conformer import ConfigModele, Conformer
+from .correcteur import CorrecteurPhonetique
 from .decodage import decoder_faisceau, decoder_glouton
 from .features import HOP, SR, LogMel
 from .langue import ModeleLangueBPE
@@ -149,12 +150,15 @@ def preparer_tranche(audio: np.ndarray, sr: int = SR,
 
 class Transcripteur:
     def __init__(self, checkpoint: Path, largeur_faisceau: int | None = None,
-                 utiliser_lm: bool = True):
+                 utiliser_lm: bool = True, utiliser_correcteur: bool = True):
         self.modele, self.tokenizer, self.infos = charger_checkpoint(checkpoint)
         self.log_mel = LogMel()
         self.modele_langue: ModeleLangueBPE | None = None
         if utiliser_lm and "modele_langue" in self.infos:
             self.modele_langue = ModeleLangueBPE.depuis_dict(self.infos["modele_langue"])
+        self.correcteur: CorrecteurPhonetique | None = None
+        if utiliser_correcteur and "correcteur" in self.infos:
+            self.correcteur = CorrecteurPhonetique.depuis_dict(self.infos["correcteur"])
         if largeur_faisceau is None:
             largeur_faisceau = FAISCEAU_DEFAUT_LM if self.modele_langue is not None else 1
         if largeur_faisceau < 1:
@@ -179,6 +183,8 @@ class Transcripteur:
                                          modele_langue=self.modele_langue)[0]
             else:
                 texte = decoder_glouton(log_probas, longueurs, self.tokenizer)[0]
+            if texte and self.correcteur is not None:
+                texte = self.correcteur.corriger(texte)
             if texte:
                 segments.append((debut / SR, fin / SR, texte))
         return segments

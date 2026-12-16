@@ -21,6 +21,7 @@ from ..historique import exporter_csv, exporter_texte
 from ..micro import lister_micros
 from ..moteurs import chemin_checkpoint
 from ..raccourci import analyser
+from ..relecture import AIDE_RELECTURE, MODELE_RELECTURE_DEFAUT
 from .style import FEUILLE, icone
 from .editeur import EditeurTranscription
 from .corrections import OngletCorrections
@@ -69,6 +70,13 @@ class OngletReglages(QWidget):
         self.demarrage.setChecked(reglages.demarrage_auto)
         self.commandes = QCheckBox("Interpréter les commandes vocales en français")
         self.commandes.setChecked(reglages.commandes_vocales)
+        self.relecture_ia = QCheckBox("Relecture après dictée par LLM local (Ollama)")
+        self.relecture_ia.setChecked(reglages.relecture_ia)
+        self.relecture_ia.setToolTip(AIDE_RELECTURE)
+        self.modele_relecture = QLineEdit(reglages.modele_relecture)
+        self.modele_relecture.setPlaceholderText(f"ex. {MODELE_RELECTURE_DEFAUT}, llama3.2:1b")
+        self.modele_relecture.setToolTip(AIDE_RELECTURE)
+        self.relecture_ia.toggled.connect(self._maj_relecture)
         self.apercu_direct = QCheckBox('Aperçu pendant la dictée (consomme davantage de CPU)')
         self.apercu_direct.setChecked(reglages.apercu_direct)
         self.apercu_intervalle = QDoubleSpinBox()
@@ -103,6 +111,8 @@ class OngletReglages(QWidget):
         formulaire.addRow("Micro", self.micro)
         formulaire.addRow("", self.coller)
         formulaire.addRow("", self.commandes)
+        formulaire.addRow("", self.relecture_ia)
+        formulaire.addRow("Modèle Ollama", self.modele_relecture)
         formulaire.addRow("", self.apercu_direct)
         formulaire.addRow("Intervalle d'aperçu", self.apercu_intervalle)
         formulaire.addRow("Fenêtre d'aperçu", self.apercu_fenetre)
@@ -122,6 +132,10 @@ class OngletReglages(QWidget):
         page.addLayout(bas)
         self._maj_note()
         self._maj_apercu()
+        self._maj_relecture()
+
+    def _maj_relecture(self) -> None:
+        self.modele_relecture.setEnabled(self.relecture_ia.isChecked())
 
     def _maj_apercu(self) -> None:
         actif = self.apercu_direct.isChecked()
@@ -153,6 +167,9 @@ class OngletReglages(QWidget):
                        apercu_intervalle_s=round(self.apercu_intervalle.value(), 1),
                        apercu_fenetre_s=float(round(self.apercu_fenetre.value())),
                        faisceau_maison=self.faisceau_maison.value(),
+                       relecture_ia=self.relecture_ia.isChecked(),
+                       modele_relecture=(self.modele_relecture.text().strip()
+                                         or MODELE_RELECTURE_DEFAUT),
                        demarrage_auto=self.demarrage.isChecked())
 
     def valider(self) -> None:

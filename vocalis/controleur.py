@@ -8,11 +8,12 @@ from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
 from stt.audio_base import SR
 
 from .micro import MicroIndisponible
-from .texte import traiter_texte
+from .relecture import RelectureIndisponible, relire_texte
+from .texte import appliquer_corrections, traiter_texte
 from .direct import INTERVALLE_MS
 from .vad import rogner_silences
 
-REPOS, ECOUTE, TRANSCRIPTION = "repos", "ecoute", "transcription"
+REPOS, ECOUTE, TRANSCRIPTION, RELECTURE = "repos", "ecoute", "transcription", "relecture"
 DUREE_MIN_S = 0.3           # en dessous, c'est un appui accidentel
 DUREE_MAX_S = 300           # arrêt automatique d'un enregistrement oublié
 
@@ -26,6 +27,7 @@ class Controleur(QObject):
     apercu = Signal(str)
     apercu_erreur = Signal(str)
     _apercu_termine = Signal(int, object, object)
+    _relecture_debut = Signal(int)
     _termine = Signal(object, object)   # (Resultat | None, Exception | None)
 
     def __init__(self, moteur, enregistreur, historique, reglages, parent=None):
@@ -42,6 +44,7 @@ class Controleur(QObject):
         self._direct_timer.setInterval(INTERVALLE_MS)
         self._direct_timer.timeout.connect(self.actualiser_apercu)
         self._apercu_termine.connect(self._sur_apercu)
+        self._relecture_debut.connect(self._sur_relecture_debut)
         # Message affiché si on dicte alors qu'aucun moteur n'est disponible.
         self.raison_indisponible = "Le moteur se charge encore, réessaie dans quelques secondes."
         reference = weakref.ref(self)
@@ -105,16 +108,49 @@ class Controleur(QObject):
         threading.Thread(target=self._travail, args=(moteur, voix, langue, self._session),
                          daemon=True).start()
 
+    def _sur_relecture_debut(self, session: int) -> None:
+        if session == self._session and self.etat == TRANSCRIPTION:
+            self._passer(RELECTURE)
+
     def _travail(self, moteur, voix, langue, session) -> None:
         try:
             with self._verrou_moteur:
                 resultat = moteur.transcrire(voix, langue)
-            self._termine.emit((session, moteur, resultat), None)
+            avertissement = ""
+            texte_brut = resultat.texte.strip()
+            reglages = self.reglages
+            if texte_brut and reglages.relecture_ia:
+                langue_eff = resultat.langue or langue
+                pre_corrige = traiter_texte(
+                    texte_brut,
+                    commandes=reglages.commandes_vocales and langue_eff in {None, "fr"},
+                    corrections=reglages.corrections if reglages.corrections_actives else {},
+                )
+                if pre_corrige:
+                    self._relecture_debut.emit(session)
+                    try:
+                        relu = relire_texte(pre_corrige, modele=reglages.modele_relecture)
+                    except RelectureIndisponible as e:
+                        avertissement = f"Relecture locale indisponible ({e}) : texte brut conservé"
+                    else:
+                        if reglages.corrections_actives and reglages.corrections:
+                            relu = appliquer_corrections(relu, reglages.corrections)
+                        resultat.texte = relu
+                        self._termine.emit((session, moteur, resultat, True, avertissement), None)
+                        return
+            self._termine.emit((session, moteur, resultat, False, avertissement), None)
         except Exception as e:      # le fil ne doit jamais mourir en silence
             self._termine.emit((session, moteur, None), e)
 
     def _sur_termine(self, retour, exception) -> None:
-        if retour is not None and len(retour) == 3:
+        deja_traite = False
+        avertissement = ""
+        if retour is not None and len(retour) == 5:
+            session, moteur, resultat, deja_traite, avertissement = retour
+            if session != self._session:
+                return
+            retour = (moteur, resultat)
+        elif retour is not None and len(retour) == 3:
             session, moteur, resultat = retour
             if session != self._session:
                 return
@@ -128,13 +164,18 @@ class Controleur(QObject):
         if not texte:
             self.info.emit("Rien n'a été reconnu")
             return
-        langue = resultat.langue or self.reglages.langue
-        texte = traiter_texte(texte,
-                              commandes=self.reglages.commandes_vocales and langue in {None, "fr"},
-                              corrections=self.reglages.corrections if self.reglages.corrections_actives else {})
-        if not texte:
-            self.info.emit("Le texte a été supprimé par les corrections personnalisées")
-            return
+        if not deja_traite:
+            langue = resultat.langue or self.reglages.langue
+            texte = traiter_texte(
+                texte,
+                commandes=self.reglages.commandes_vocales and langue in {None, "fr"},
+                corrections=self.reglages.corrections if self.reglages.corrections_actives else {},
+            )
+            if not texte:
+                self.info.emit("Le texte a été supprimé par les corrections personnalisées")
+                return
+        if avertissement:
+            self.info.emit(avertissement)
         self.historique.ajouter(texte, moteur.nom, resultat.duree_audio,
                                 resultat.temps_calcul)
         self.texte_pret.emit(texte)
