@@ -13,7 +13,7 @@ def commande() -> str:
         return f'"{sys.executable}"'
     racine = Path(__file__).resolve().parent.parent
     pythonw = Path(sys.executable).with_name("pythonw.exe")
-    return f'"{pythonw}" "{racine / "lancer.pyw"}"'
+    return f'"{pythonw}" "{racine / "lancer.pyw"}" --minimise'
 
 
 def est_actif(registre=None) -> bool:

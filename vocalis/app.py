@@ -268,6 +268,8 @@ def main() -> int:
     if not Reglages.chemin().exists():      # premier lancement : on se présente
         vocalis.reglages.enregistrer()
         vocalis.fenetre.montrer(2)
+    elif "--minimise" not in sys.argv:
+        vocalis.fenetre.montrer(0)
     code = app.exec()
     verrou.unlock()
     return code
