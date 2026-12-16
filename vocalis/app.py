@@ -6,6 +6,7 @@ import threading
 
 from PySide6.QtCore import QLockFile, QObject, QTimer, Signal
 from PySide6.QtGui import QAction
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from . import demarrage
@@ -250,6 +251,22 @@ def configurer_journal() -> None:
     journal.setLevel(logging.INFO)
 
 
+NOM_CANAL_IPC = "VocalisInstanceLocale"
+
+
+def _reveiller_instance_existante() -> bool:
+    """Demande à l'instance déjà lancée d'afficher sa fenêtre au premier plan."""
+    prise = QLocalSocket()
+    prise.connectToServer(NOM_CANAL_IPC)
+    if not prise.waitForConnected(400):
+        return False
+    prise.write(b"montrer")
+    prise.flush()
+    prise.waitForBytesWritten(400)
+    prise.disconnectFromServer()
+    return True
+
+
 def main() -> int:
     configurer_journal()
     journal.info("démarrage de Vocalis")
@@ -260,16 +277,33 @@ def main() -> int:
     verrou = QLockFile(str(dossier_donnees() / "vocalis.lock"))
     verrou.setStaleLockTime(0)
     if not verrou.tryLock(100):
+        if _reveiller_instance_existante():
+            return 0
         QMessageBox.information(None, "Vocalis", "Vocalis est déjà lancé : "
                                 "cherche son icône dans la zone de notification.")
         return 0
 
     vocalis = Vocalis(app)
+    QLocalServer.removeServer(NOM_CANAL_IPC)
+    serveur_ipc = QLocalServer(vocalis)
+
+    def _sur_demande_reveil() -> None:
+        while serveur_ipc.hasPendingConnections():
+            client = serveur_ipc.nextPendingConnection()
+            if client is not None:
+                client.close()
+                client.deleteLater()
+        vocalis.fenetre.montrer()
+
+    serveur_ipc.newConnection.connect(_sur_demande_reveil)
+    serveur_ipc.listen(NOM_CANAL_IPC)
+
     if not Reglages.chemin().exists():      # premier lancement : on se présente
         vocalis.reglages.enregistrer()
         vocalis.fenetre.montrer(2)
     elif "--minimise" not in sys.argv:
         vocalis.fenetre.montrer(0)
     code = app.exec()
+    serveur_ipc.close()
     verrou.unlock()
     return code
