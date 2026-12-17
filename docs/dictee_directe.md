@@ -1,9 +1,9 @@
 # Aperçu pendant la dictée
 
 Dans **Réglages**, active **Aperçu pendant la dictée**, ajuste si besoin
-**Intervalle d'aperçu** (de 1 à 10 s, 2,5 s par défaut) et **Fenêtre d'aperçu**
-(de 5 à 30 s, 15 s par défaut), puis enregistre. Ouvre **Dictée en direct** et
-utilise le raccourci habituel, ou **Commencer la dictée**.
+**Intervalle** (de 1 à 10 s, 2,5 s par défaut) et **Fenêtre analysée**
+(de 5 à 30 s, 15 s par défaut), puis enregistre. Ouvre **Dictée** et
+utilise le raccourci habituel, ou le disque orange **Dicter**.
 
 Par défaut, le texte provisoire est actualisé environ toutes les 2,5 secondes, en
 réévaluant les 15 dernières secondes d’audio. Sur une machine lente, augmenter
@@ -12,7 +12,7 @@ chaque passage. C’est un aperçu périodique avec les moteurs existants, pas u
 qui émet chaque mot immédiatement. La vitesse dépend du modèle et du CPU.
 
 À l’arrêt, l’intégralité de l’enregistrement est transcrite. Seul ce résultat
-final est ajouté à l’historique et collé. Pour une dictée lancée depuis les boutons
+final est ajouté à l’historique et collé. Pour une dictée lancée depuis le disque
 de la fenêtre, le résultat est copié dans le presse-papiers afin de pouvoir le
 coller dans l’application souhaitée.
 

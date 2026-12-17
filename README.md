@@ -36,8 +36,10 @@ notification ; un clic ouvre la fenêtre.
 
 - **Dicter** : maintiens `Ctrl+Espace`, parle, relâche. Une pastille en bas de l'écran
   montre l'écoute puis la transcription ; le texte est collé là où se trouve le curseur.
+- **Dictée** : le spectrogramme de ta voix en direct (80 bandes Mel), puis le texte reconnu.
+  Le disque orange démarre et termine une dictée sans le raccourci.
 - **Historique** : toutes les dictées, avec recherche par mot-clé, copie en un clic et export texte ou CSV.
-- **Fichier audio** : transcrit un fichier (wav, mp3, flac, ogg) et l'exporte en `.srt`.
+- **Fichier audio** : transcrit un fichier déposé ou choisi (wav, mp3, flac, ogg) et l'exporte en `.srt`.
 - **Réglages** : raccourci, mode (maintenir / appuyer pour démarrer-arrêter), moteur,
   taille du modèle Whisper, largeur de faisceau CTC du modèle maison, langue, micro,
   collage automatique, démarrage avec Windows.

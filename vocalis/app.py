@@ -18,9 +18,10 @@ from .micro import Enregistreur
 from .moteurs import creer_moteur
 from .raccourci import DetecteurRaccourci, EcouteurClavier, analyser
 from .saisie import coller_texte
-from .ui.fenetre import FenetrePrincipale
+from .ui.fenetre import (CORRECTIONS, DICTEE, FICHIER, HISTORIQUE, MODELES,
+                         REGLAGES, FenetrePrincipale)
 from .ui.pastille import Pastille
-from .ui.style import ROUGE, icone
+from .ui.style import FEUILLE, icone
 
 journal = logging.getLogger("vocalis")
 
@@ -41,6 +42,7 @@ class Vocalis(QObject):
         self.pastille = Pastille()
         self.fenetre = FenetrePrincipale(self.reglages, self.historique,
                                          lambda: self.controleur.moteur)
+        self.fenetre.brancher_micro(self.controleur.enregistreur.instantane)
         self._demande = 0
         self._dictee_fenetre = False
         self._rechargement = QTimer(self)
@@ -50,8 +52,10 @@ class Vocalis(QObject):
 
         c = self.controleur
         c.etat_change.connect(self.pastille.afficher_etat)
+        c.etat_change.connect(self.fenetre.afficher_etat)
         c.etat_change.connect(self._sur_etat)
         c.niveau.connect(self.pastille.afficher_niveau)
+        c.niveau.connect(self.fenetre.afficher_niveau)
         c.texte_pret.connect(self._sur_texte)
         c.info.connect(self.pastille.afficher_message)
         c.erreur.connect(lambda m: self.pastille.afficher_message(m, 4000))
@@ -78,12 +82,13 @@ class Vocalis(QObject):
     # --- Zone de notification ------------------------------------------------
 
     def _creer_icone(self) -> None:
-        self.icone_repos, self.icone_ecoute = icone(), icone(ROUGE)
+        self.icone_repos, self.icone_ecoute = icone(), icone(ecoute=True)
         self.tray = QSystemTrayIcon(self.icone_repos, self)
         menu = QMenu()
-        for libelle, onglet in (("Historique", 0), ("Transcrire un fichier…", 1),
-                                ("Réglages", 2), ("Corrections", 3),
-                                ("Modèles", 4), ("Dictée en direct", 5)):
+        menu.setStyleSheet(FEUILLE)
+        for libelle, onglet in (("Historique", HISTORIQUE), ("Transcrire un fichier…", FICHIER),
+                                ("Réglages", REGLAGES), ("Corrections", CORRECTIONS),
+                                ("Modèles", MODELES), ("Dictée en direct", DICTEE)):
             action = QAction(libelle, menu)
             action.triggered.connect(lambda _=False, o=onglet: self.fenetre.montrer(o))
             menu.addAction(action)
@@ -98,9 +103,10 @@ class Vocalis(QObject):
             and self.fenetre.montrer())
         self.tray.show()
 
-    def _statut(self, texte: str) -> None:
-        self.tray.setToolTip(f"Vocalis — {texte}")
-        self.fenetre.afficher_statut(texte)
+    def _statut(self, texte: str, consigne: str = "") -> None:
+        """La fenêtre affiche déjà la consigne : seule l'icône la répète."""
+        self.tray.setToolTip(f"Vocalis — {texte}{consigne and ' · ' + consigne}")
+        self.fenetre.afficher_statut(texte[:1].upper() + texte[1:])
 
     def _sur_etat(self, etat: str) -> None:
         self.tray.setIcon(self.icone_ecoute if etat == ECOUTE else self.icone_repos)
@@ -152,7 +158,7 @@ class Vocalis(QObject):
         journal.info("moteur prêt : %s%s", moteur.nom,
                      f" (avertissement : {avertissement})" if avertissement else "")
         self.controleur.changer_moteur(moteur)
-        self._statut(f"{moteur.nom} prêt · {self._consigne()}")
+        self._statut(f"{moteur.nom} prêt", self._consigne())
         self.pastille.afficher_message(avertissement or f"Prêt · {self._consigne()}", 3500)
 
     def _sur_moteur_echec(self, message, demande) -> None:
@@ -229,7 +235,7 @@ class Vocalis(QObject):
             else:
                 self._rechargement.start(500)
         elif self.controleur.moteur is not None:
-            self._statut(f"{self.controleur.moteur.nom} prêt · {self._consigne()}")
+            self._statut(f"{self.controleur.moteur.nom} prêt", self._consigne())
 
     def quitter(self) -> None:
         self._rechargement.stop()
@@ -300,9 +306,9 @@ def main() -> int:
 
     if not Reglages.chemin().exists():      # premier lancement : on se présente
         vocalis.reglages.enregistrer()
-        vocalis.fenetre.montrer(2)
+        vocalis.fenetre.montrer(REGLAGES)
     elif "--minimise" not in sys.argv:
-        vocalis.fenetre.montrer(0)
+        vocalis.fenetre.montrer(DICTEE)
     code = app.exec()
     serveur_ipc.close()
     verrou.unlock()
