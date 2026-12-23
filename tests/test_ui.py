@@ -108,6 +108,32 @@ def test_fichier_sans_moteur(qapp, tmp_path):
     assert "chargement" in onglet.etat.text() and not onglet.b_srt.isEnabled()
 
 
+def test_fichier_transcrit_de_bout_en_bout(qapp, tmp_path):
+    import time
+    import numpy as np
+    import soundfile as sf
+    from stt.resultat import Resultat
+    from vocalis.ui.fenetre import OngletFichier
+
+    class FauxMoteur:
+        nom = "Faux"
+
+        def transcrire(self, audio, langue=None):
+            return Resultat("bonjour", segments=[(0.0, 1.0, "bonjour")], langue="fr",
+                            duree_audio=len(audio) / 16000, temps_calcul=0.1)
+
+    chemin = tmp_path / "a.wav"
+    sf.write(chemin, 0.1 * np.sin(np.arange(16000) / 10), 16000)
+    onglet = OngletFichier(lambda: FauxMoteur(), lambda: "fr")
+    onglet.transcrire(chemin)
+    fin = time.monotonic() + 30
+    while not onglet.b_choisir.isEnabled() and time.monotonic() < fin:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert onglet.resultat is not None, onglet.etat.text()
+    assert onglet.editeur.texte() == "bonjour" and onglet.b_srt.isEnabled()
+
+
 class FauxRegistre:
     HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ = "HKCU", 2, 1
 

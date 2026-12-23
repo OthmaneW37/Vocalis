@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayo
                                QPushButton, QScrollArea, QSpinBox, QStackedWidget,
                                QVBoxLayout, QWidget)
 
+from stt.audio_base import SR
+
 from ..config import FAISCEAU_MAX, FAISCEAU_MIN, MODELES_PRO, Reglages
 from ..controleur import ECOUTE, REPOS
 from ..direct import FENETRE_MAX_S, FENETRE_MIN_S, INTERVALLE_MAX_S, INTERVALLE_MIN_S
